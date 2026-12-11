@@ -21,7 +21,17 @@ WORKDIR /app/frontend
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
-RUN mkdir -p ../backend/public && npm run build
+# vite.config.ts menulis ke ../backend/public/build. Lokasi akhirnya dicari lewat manifest.json lalu
+# disalin ke /out/build, supaya tahap 3 tidak bergantung pada perbedaan path di lingkungan build.
+RUN set -e; \
+    mkdir -p ../backend/public; \
+    npm run build; \
+    MANIFEST="$(find / -xdev -path '*/build/manifest.json' -not -path '*/node_modules/*' 2>/dev/null | head -n 1)"; \
+    if [ -z "$MANIFEST" ]; then echo 'Hasil build Vite (build/manifest.json) tidak ditemukan.' >&2; exit 1; fi; \
+    echo "Hasil build Vite: $(dirname "$MANIFEST")"; \
+    mkdir -p /out; \
+    cp -r "$(dirname "$MANIFEST")" /out/build; \
+    ls /out/build
 
 # ---- 3. Server: FrankenPHP (Caddy + PHP 8.4) -------------------------------------------------
 FROM dunglas/frankenphp:1-php8.4-bookworm AS runtime
@@ -41,7 +51,7 @@ RUN install-php-extensions pdo_pgsql pgsql intl zip gd bcmath exif opcache \
 
 WORKDIR /app
 COPY --from=vendor /app/backend /app
-COPY --from=frontend /app/backend/public/build /app/public/build
+COPY --from=frontend /out/build /app/public/build
 COPY deploy/vercel/Caddyfile /etc/frankenphp/Caddyfile
 
 # Folder kerja Laravel (isinya sementara), daftar paket Laravel, lalu jalankan sebagai www-data
