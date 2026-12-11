@@ -143,6 +143,7 @@ export default function DashboardSistem() {
                         <Kartu
                             className="md:col-span-2 xl:col-span-1"
                             judul="Audit Trail Terbaru"
+                            aksiSebaris
                             aksi={
                                 <Button variant="secondary" size="sm" asChild>
                                     <Link href={route('pengaturan.audit.index')}>Lihat Semua →</Link>

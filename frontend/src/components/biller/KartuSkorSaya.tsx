@@ -69,7 +69,7 @@ export default function KartuSkorSaya({ skor }: { skor: SkorBiller }) {
                     </Dialog>
                 </div>
             </div>
-            <div className="flex w-full flex-wrap gap-3.5 sm:w-auto">
+            <div className="flex w-full flex-wrap gap-3.5 sm:w-auto xl:flex-nowrap">
                 <KotakKaca
                     label="PERINGKAT"
                     nilai={`#${skor.peringkat ?? '–'} / ${skor.jumlah_biller}`}
@@ -86,7 +86,7 @@ export default function KartuSkorSaya({ skor }: { skor: SkorBiller }) {
                 <KotakKaca
                     label="BONUS HARI J"
                     nilai={`+${formatNumber(bonus.nilai, 1)}`}
-                    keterangan={bonus.jml_plg > 0 ? `${formatPercent(bonus.persen_tuntas, 0)} tuntas · maks +${formatNumber(a?.bobot_bonus_j ?? 2, 1)}` : 'Tidak ada Hari J'}
+                    keterangan={bonus.jml_plg > 0 ? `${formatPercent(bonus.persen_tuntas, 0)} tuntas` : 'Tidak ada Hari J'}
                     warna="text-sky-line"
                 />
             </div>

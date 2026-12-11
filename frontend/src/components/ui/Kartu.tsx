@@ -7,21 +7,23 @@ interface KartuProps {
     subjudul?: ReactNode;
     /** Chip atau tombol di kanan judul. */
     aksi?: ReactNode;
+    /** Tahan aksi tetap di kanan judul walau kartu sempit (judul yang turun baris, bukan aksinya). */
+    aksiSebaris?: boolean;
     children?: ReactNode;
     className?: string;
 }
 
 /** Kartu putih radius 16 dengan bayangan tipis; judul 15 px tebal dan subjudul 11 px. */
-export default function Kartu({ judul, subjudul, aksi, children, className }: KartuProps) {
+export default function Kartu({ judul, subjudul, aksi, aksiSebaris = false, children, className }: KartuProps) {
     return (
         <section className={cn('flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-5 shadow-kartu', className)}>
             {(judul || aksi) && (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div className="min-w-0 flex-1 basis-52">
+                <div className={cn('flex items-center justify-between gap-3', aksiSebaris ? 'flex-nowrap' : 'flex-wrap')}>
+                    <div className={cn('min-w-0 flex-1', aksiSebaris ? 'basis-auto' : 'basis-52')}>
                         <h2 className="text-section-title text-ink">{judul}</h2>
                         {subjudul && <p className="mt-0.5 text-[11px] text-muted-ink">{subjudul}</p>}
                     </div>
-                    {aksi && <div className="flex flex-wrap items-center gap-2">{aksi}</div>}
+                    {aksi && <div className={cn('flex flex-wrap items-center gap-2', aksiSebaris && 'shrink-0')}>{aksi}</div>}
                 </div>
             )}
             {children}

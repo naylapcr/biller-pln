@@ -82,12 +82,19 @@ export default function PortalUnggah() {
     };
 
     const columns: ColumnDef<BatchRingkas>[] = [
-        { header: 'BATCH ID', cell: ({ row }) => <span className="font-mono font-bold whitespace-nowrap">{row.original.nomor}</span> },
+        {
+            header: 'BATCH ID',
+            cell: ({ row: { original: b } }) => (
+                <Link href={route('unggah.show', b.id)} className="font-mono font-bold whitespace-nowrap hover:text-pln-blue hover:underline">
+                    {b.nomor}
+                </Link>
+            ),
+        },
         { header: 'MODUL', cell: ({ row }) => row.original.modul_label },
         {
             header: 'BERKAS',
             cell: ({ row: { original: b } }) => (
-                <span className="block max-w-[220px] truncate" title={`${b.file_name} · ${formatTanggalWaktu(b.created_at)} · ${b.pengunggah ?? ''}`}>
+                <span className="block max-w-[180px] truncate" title={`${b.file_name} · ${formatTanggalWaktu(b.created_at)} · ${b.pengunggah ?? ''}`}>
                     {b.file_name}
                 </span>
             ),
@@ -106,16 +113,16 @@ export default function PortalUnggah() {
             id: 'aksi',
             header: 'AKSI',
             cell: ({ row: { original: b } }) => (
-                <div className="flex gap-2">
-                    {b.status === 'committed' && periode?.terbuka && (
-                        <Button variant="reject" size="sm" onClick={() => rollback.ask(b)}>
-                            Rollback
-                        </Button>
-                    )}
+                // Satu aksi per baris seperti Figma 02.3; detail batch tetap terbuka lewat klik BATCH ID.
+                b.status === 'committed' && periode?.terbuka ? (
+                    <Button variant="reject" size="sm" onClick={() => rollback.ask(b)}>
+                        Rollback
+                    </Button>
+                ) : (
                     <Button variant={b.status === 'siap_commit' ? 'default' : 'secondary'} size="sm" asChild>
                         <Link href={route('unggah.show', b.id)}>{b.status === 'siap_commit' ? 'Tinjau Batch' : b.status === 'gagal' ? 'Lihat Error' : 'Detail'}</Link>
                     </Button>
-                </div>
+                )
             ),
         },
     ];

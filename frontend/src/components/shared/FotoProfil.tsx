@@ -2,7 +2,6 @@ import { router } from '@inertiajs/react';
 import { Camera, LoaderCircle, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
-import UserAvatar from '@/components/ui/UserAvatar';
 import { Button } from '@/components/ui/button';
 
 /** Perkecil foto di browser menjadi persegi 256 px JPEG (±20–40 KB) supaya hemat penyimpanan. */
@@ -18,8 +17,8 @@ async function perkecil(berkas: File, sisi = 256): Promise<File> {
     return new File([blob], 'profil.jpg', { type: 'image/jpeg' });
 }
 
-/** Foto profil di Profil Saya: ganti (kamera/galeri) atau hapus. */
-export default function FotoProfil({ nama, src, kelasAvatar }: { nama: string; src: string | null; kelasAvatar?: string }) {
+/** Tombol foto profil di Profil Saya (kanan atas kartu identitas, Figma 01.5): ganti (kamera/galeri) atau hapus. */
+export default function FotoProfil({ src }: { src: string | null }) {
     const input = useRef<HTMLInputElement>(null);
     const [proses, setProses] = useState(false);
     const [galat, setGalat] = useState<string | null>(null);
@@ -48,17 +47,15 @@ export default function FotoProfil({ nama, src, kelasAvatar }: { nama: string; s
     };
 
     return (
-        <div className="flex flex-col items-center gap-1.5">
-            <UserAvatar name={nama} src={src} size={64} className={src ? undefined : kelasAvatar} />
+        <div className="flex flex-col items-end gap-1">
             <div className="flex gap-1">
-                <Button type="button" size="sm" variant="secondary" disabled={proses} onClick={() => input.current?.click()} aria-label="Ganti foto profil">
+                <Button type="button" variant="secondary" disabled={proses} onClick={() => input.current?.click()}>
                     {proses ? <LoaderCircle className="animate-spin" /> : <Camera />}
-                    {src ? 'Ganti' : 'Foto'}
+                    Ubah Foto Profil
                 </Button>
                 {src && (
                     <Button
                         type="button"
-                        size="sm"
                         variant="ghost"
                         disabled={proses}
                         aria-label="Hapus foto profil"
@@ -69,7 +66,7 @@ export default function FotoProfil({ nama, src, kelasAvatar }: { nama: string; s
                 )}
             </div>
             <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" onChange={(e) => unggah(e.target.files?.[0])} />
-            {galat && <p className="max-w-40 text-center text-[11px] text-error-ink">{galat}</p>}
+            {galat && <p className="max-w-52 text-right text-[11px] text-error-ink">{galat}</p>}
         </div>
     );
 }

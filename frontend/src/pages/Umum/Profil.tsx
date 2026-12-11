@@ -9,6 +9,7 @@ import PasswordInput from '@/components/ui/PasswordInput';
 import StatusChip from '@/components/ui/StatusChip';
 import FotoProfil from '@/components/shared/FotoProfil';
 import Notice from '@/components/ui/Notice';
+import UserAvatar from '@/components/ui/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { layoutByRole } from '@/layouts/MainLayout/layoutByRole';
@@ -130,7 +131,7 @@ export default function Profil() {
                 )}
                 <section className="flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-[18px] shadow-kartu">
                     <div className="flex flex-wrap items-center gap-3.5">
-                        <FotoProfil nama={profil.nama} src={auth.user.foto_url} kelasAvatar={peran.avatar} />
+                        <UserAvatar name={profil.nama} src={auth.user.foto_url} size={56} className={auth.user.foto_url ? undefined : peran.avatar} />
                         <div className="min-w-0 flex-1 basis-60">
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-lg leading-[23px] font-extrabold text-ink">{profil.nama}</p>
@@ -142,6 +143,7 @@ export default function Profil() {
                                 {b ? ` · Kode Petugas ACMT: ${b.kode_petugas} · Login ACMT: ${b.login_acmt}` : " · Unit: PLN ULP Kota Barat"}
                             </p>
                         </div>
+                        <FotoProfil src={auth.user.foto_url} />
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <Kotak label="TERAKHIR LOGIN (LAST_LOGIN_AT)" nilai={sesi.last_login_at ? `${formatTanggal(sesi.last_login_at, 'd MMM yyyy · HH:mm')} WIB` : '–'} keterangan="Waktu server WIB tercatat" />
