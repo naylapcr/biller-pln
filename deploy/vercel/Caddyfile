@@ -1,0 +1,13 @@
+# Server web di dalam container Vercel. HTTPS diurus Vercel di depan, jadi di sini cukup HTTP
+# pada port dari variabel PORT (bawaan 80), sesuai panduan Vercel untuk Laravel + Docker.
+{
+	frankenphp
+	admin off
+	auto_https off
+}
+
+:{$PORT:80} {
+	root * /app/public
+	encode zstd br gzip
+	php_server
+}

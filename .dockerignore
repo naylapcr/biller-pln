@@ -1,0 +1,28 @@
+# Jangan pernah ikut masuk ke image/Vercel: rahasia, data pelanggan, dan hasil build lokal.
+.git
+.github
+.vscode
+.idea
+**/.env
+**/.env.*
+!backend/.env.example
+*.log
+
+# Berkas ACMT dan data lain (berisi data pelanggan).
+**/*.xlsx
+**/*.xls
+**/*.csv
+storage
+backend/storage
+backend/tests/fixtures
+
+# Dibangun ulang di dalam Dockerfile.
+backend/vendor
+backend/node_modules
+backend/public/build
+backend/public/hot
+backend/public/storage
+backend/bootstrap/cache/*.php
+frontend/node_modules
+frontend/dist
+node_modules

@@ -75,7 +75,7 @@ class UnggahController extends Controller
             'modul' => ['nullable', Rule::enum(Modul::class)->only(Modul::tersediaSemua())],
         ], [
             'file.extensions' => 'Berkas harus .xlsx atau .csv.',
-            'file.max' => 'Ukuran berkas maksimal 25 MB.',
+            'file.max' => 'Ukuran berkas maksimal '.round((int) config('sipermon.maks_berkas_kb') / 1024, 1).' MB.',
         ]);
 
         try {
