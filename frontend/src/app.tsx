@@ -4,7 +4,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
-const appName = import.meta.env.VITE_APP_NAME || 'SIPERMON Kinerja Biller';
+const appName = import.meta.env.VITE_APP_NAME || 'Kinerja Biller';
 
 createInertiaApp({
     title: (title) => (title ? `${title} · ${appName}` : appName),

@@ -6,7 +6,7 @@
         <meta name="theme-color" content="#0A5C8F">
         <link rel="icon" type="image/png" href="/images/logo-pln-mark.png">
 
-        <title inertia>{{ config('app.name', 'Sistem Kinerja Biller') }}</title>
+        <title inertia>{{ config('app.name', 'Kinerja Biller') }}</title>
 
         @routes
         @viteReactRefresh

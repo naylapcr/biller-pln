@@ -1,4 +1,4 @@
-# SIPERMON · Kinerja Biller
+# Kinerja Biller
 
 Website rekap kinerja 25 biller ULP Kota Barat. Koordinator Admin mengunggah ekspor rekap ACMT (dan nanti AP2T). Sistem mengurai dan memvalidasi berkas, lalu setelah di-commit menghitung skor bulanan, dashboard, dan leaderboard. Biller dan Koordinator absen harian sendiri; selebihnya Biller membaca skor, rincian, histori WO, dan peringkat miliknya.
 
