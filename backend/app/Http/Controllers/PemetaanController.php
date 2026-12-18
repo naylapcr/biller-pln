@@ -42,7 +42,10 @@ class PemetaanController extends Controller
         return Inertia::render('SuperAdmin/PemetaanAlias', [
             'periode' => $this->infoPeriode($periode),
             'periodeOptions' => $this->opsiPeriode(),
+            'statistik' => $periode ? $this->pemetaan->statistik($periode) : null,
             'belum' => $periode ? $this->pemetaan->belumTerpetakan($periode) : [],
+            'verifikator' => $periode ? $this->pemetaan->verifikatorNonBiller($periode) : [],
+            'petaBiller' => $periode ? $this->pemetaan->ringkasanBiller($periode) : [],
             'billerOptions' => Biller::query()->aktif()->orderBy('nama')->get(['id', 'nama', 'login_acmt', 'kode_petugas_acmt'])
                 ->map(fn (Biller $b) => ['value' => $b->id, 'label' => "{$b->nama} · {$b->login_acmt} ({$b->kode_petugas_acmt})"]),
             'aliases' => BillerAlias::query()->with('biller:id,nama,kode_petugas_acmt,is_active')->latest('id')->get()

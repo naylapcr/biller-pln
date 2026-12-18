@@ -229,3 +229,42 @@ test('alias petugas verifikasi tidak memindahkan kasus dari pemilik KODE RBM', f
     expect(RereadCase::sole()->biller_id)->toBe(Biller::where('login_acmt', '18111.akmal')->value('id'))
         ->and(skor('18111.joni')->rasio_bu)->toBe(0.0);
 });
+
+test('halaman pemetaan super admin mengirim statistik, peta biller, dan verifikator non-biller', function () {
+    commitBerkas(fn ($c) => $c->tunggal([
+        ['hari' => 'A', 'login' => '18111.AKMAL', 'kode' => 'AWA', 'jml' => 100, 'terbaca' => 100, 'foto' => 100, 'mulai' => jam(26, 8), 'detik' => 3600],
+        ['hari' => 'A', 'login' => '18111.joni', 'kode' => 'ARA', 'jml' => 100, 'terbaca' => 100, 'foto' => 100, 'mulai' => jam(26, 8), 'detik' => 3600],
+    ])->bacaUlang([
+        ['idpel' => '181100000011', 'login' => '18111.ilmenhadi', 'kode' => 'AWA', 'daya' => 1300, 'tgl' => jam(26, 9), 'stan' => 500, 'tgl_bu' => jam(26, 10), 'stan_bu' => 400],
+        ['idpel' => '181100000012', 'login' => '18111.ilmenhadi', 'kode' => 'ARA', 'daya' => 1300, 'tgl' => jam(26, 9), 'stan' => 500, 'tgl_bu' => jam(26, 10), 'stan_bu' => 400],
+    ]));
+
+    $this->actingAs(superAdmin())->get('/pengaturan/pemetaan')
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $p) => $p
+            ->component('SuperAdmin/PemetaanAlias')
+            ->where('statistik.terdeteksi', 3)
+            ->where('statistik.terpetakan', 3)
+            ->where('statistik.belum', 0)
+            ->has('petaBiller', 3)
+            ->has('verifikator', 1)
+            ->where('verifikator.0.login', '18111.ilmenhadi')
+            ->where('verifikator.0.baris', 2)
+            ->where('verifikator.0.jumlah_biller', 2));
+});
+
+test('tambah alias manual dengan berlaku_mulai dan hapus alias berjalan lewat rute pemetaan', function () {
+    $akmal = Biller::where('login_acmt', '18111.akmal')->firstOrFail();
+
+    $this->actingAs(superAdmin())->post('/pengaturan/pemetaan', [
+        'login_acmt' => '18111.akmal_cadangan',
+        'biller_id' => $akmal->id,
+        'berlaku_mulai' => '2026-12-01',
+    ])->assertSessionHas('success');
+
+    $alias = \App\Models\BillerAlias::where('login_acmt', '18111.akmal_cadangan')->sole();
+    expect($alias->berlaku_mulai->toDateString())->toBe('2026-12-01');
+
+    $this->actingAs(superAdmin())->delete("/pengaturan/alias/{$alias->id}")->assertSessionHas('success');
+    expect(\App\Models\BillerAlias::whereKey($alias->id)->exists())->toBeFalse();
+});
