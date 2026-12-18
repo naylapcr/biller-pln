@@ -53,7 +53,7 @@ class PengelolaBatch
             if ($alasan !== null) {
                 throw new KonflikBatch('Berkas gagal disimpan ke penyimpanan (Supabase Storage), jadi belum diproses. '
                     ."Alasan dari penyimpanan: {$alasan}. "
-                    .'Periksa pengaturan AWS_* di server, lalu unggah ulang.');
+                    .'Periksa pengaturan penyimpanan di server, lalu unggah ulang.');
             }
         }
 
@@ -82,6 +82,21 @@ class PengelolaBatch
      */
     private function cobaSimpanLangsung(string $path, UploadedFile $berkas): ?string
     {
+        // Tanpa kunci, AWS SDK malah mencari kredensial ke 169.254.169.254 dan galatnya menyesatkan.
+        $cfg = (array) config("filesystems.disks.{$this->disk()}");
+        if (($cfg['driver'] ?? null) === 's3') {
+            $kosong = array_keys(array_filter([
+                'SUPABASE_S3_KEY' => blank($cfg['key'] ?? null),
+                'SUPABASE_S3_SECRET' => blank($cfg['secret'] ?? null),
+                'SUPABASE_S3_REGION' => blank($cfg['region'] ?? null),
+                'AWS_BUCKET' => blank($cfg['bucket'] ?? null),
+                'AWS_ENDPOINT' => blank($cfg['endpoint'] ?? null),
+            ]));
+            if ($kosong) {
+                return 'variabel ini kosong di server: '.implode(', ', $kosong);
+            }
+        }
+
         $aliran = null;
         try {
             $aliran = fopen($berkas->getRealPath(), 'rb');

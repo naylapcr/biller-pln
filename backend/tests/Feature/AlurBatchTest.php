@@ -253,3 +253,14 @@ test('unggahan ditolak dengan pesan jelas bila berkas gagal disimpan ke penyimpa
 
     expect(UploadBatch::count())->toBe(0);
 });
+
+test('kunci penyimpanan yang kosong disebut namanya di pesan galat', function () {
+    config(['filesystems.disks.unggahan' => ['driver' => 's3', 'key' => null, 'secret' => '', 'region' => 'ap-southeast-1', 'bucket' => 'b', 'endpoint' => 'https://contoh.test']]);
+    $gagal = Mockery::mock(\Illuminate\Filesystem\FilesystemAdapter::class);
+    $gagal->shouldReceive('putFileAs')->andReturn(false);
+    Storage::set('unggahan', $gagal);
+
+    $this->actingAs($this->admin)->post('/unggah', ['file' => berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'periode' => '202611'])
+        ->assertSessionHas('error', fn (string $p) => str_contains($p, 'kosong di server: SUPABASE_S3_KEY, SUPABASE_S3_SECRET.'));
+    expect(UploadBatch::count())->toBe(0);
+});

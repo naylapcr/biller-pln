@@ -58,9 +58,10 @@ return [
 
         's3' => [
             'driver' => 's3',
-            'key' => env('AWS_ACCESS_KEY_ID'),
-            'secret' => env('AWS_SECRET_ACCESS_KEY'),
-            'region' => env('AWS_DEFAULT_REGION'),
+            // Vercel memperlakukan AWS_ACCESS_KEY_ID dkk. secara khusus, jadi di sana pakai SUPABASE_S3_*.
+            'key' => env('SUPABASE_S3_KEY') ?: env('AWS_ACCESS_KEY_ID'),
+            'secret' => env('SUPABASE_S3_SECRET') ?: env('AWS_SECRET_ACCESS_KEY'),
+            'region' => env('SUPABASE_S3_REGION') ?: env('AWS_DEFAULT_REGION'),
             'bucket' => env('AWS_BUCKET'),
             'url' => env('AWS_URL'),
             'endpoint' => env('AWS_ENDPOINT'),
