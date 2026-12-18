@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 
 import BarisIssue, { type Issue } from '@/components/koordinator/BarisIssue';
 import DialogRollback from '@/components/koordinator/DialogRollback';
+import DialogRollbackBaris from '@/components/koordinator/DialogRollbackBaris';
 import KartuBatchDitolak, { type CekOtomatis } from '@/components/koordinator/KartuBatchDitolak';
 import RingkasanBatch from '@/components/koordinator/RingkasanBatch';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
@@ -13,6 +14,7 @@ import Notice from '@/components/ui/Notice';
 import PageHeader from '@/components/ui/PageHeader';
 import StatusChip from '@/components/ui/StatusChip';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { layoutKoordinator } from '@/layouts/KoordinatorLayout/KoordinatorLayout';
 import { formatNumber, formatTanggal, formatTanggalWaktu } from '@/lib/format';
@@ -26,6 +28,23 @@ interface BarisStaging {
     data: Record<string, unknown>;
     biller: string | null;
     issues: { kode: string; tingkat: TingkatIssue }[];
+}
+
+/** Baris data batch committed di tabel final. */
+interface BarisFakta {
+    id: number;
+    data: Record<string, unknown>;
+    biller: string | null;
+}
+
+/** Baris yang dibatalkan satu per satu: tidak ikut skor, tetap tersimpan, bisa di-commit ulang. */
+interface BarisDibatalkan {
+    kunci: string;
+    data: Record<string, unknown>;
+    biller: string | null;
+    alasan: string;
+    oleh: string | null;
+    waktu: string;
 }
 
 type Props = PageProps<{
@@ -42,7 +61,9 @@ type Props = PageProps<{
     saudara: BatchRingkas[];
     issues: Paginated<Issue>;
     staging: Paginated<BarisStaging>;
-    filters: { tingkat?: string };
+    fakta: Paginated<BarisFakta> | null;
+    dibatalkan: BarisDibatalkan[];
+    filters: { tingkat?: string; cari?: string };
 }>;
 
 type Aksi = 'commit' | 'batal' | 'rollback' | null;
@@ -67,7 +88,7 @@ function tampil(kolom: string, d: Record<string, unknown>): string {
     if (kolom === 'rentang') return `${formatTanggal(d.mulai_at as string, 'd/MM HH:mm')} – ${formatTanggal(d.selesai_at as string, 'd/MM HH:mm')}`;
     const v = d[kolom];
     if (v === null || v === undefined || v === '') return '–';
-    if (typeof v === 'boolean') return v ? 'Valid' : 'Di luar wilayah';
+    if (typeof v === 'boolean' || kolom === 'koordinat_valid') return v && v !== '0' ? 'Valid' : 'Di luar wilayah';
     if (kolom.startsWith('tgl_')) return formatTanggal(String(v), 'd/MM/yy HH:mm');
     if (typeof v === 'number') return formatNumber(v, Number.isInteger(v) ? 0 : 2);
     return String(v);
@@ -75,9 +96,21 @@ function tampil(kolom: string, d: Record<string, unknown>): string {
 
 /** 02.4 Detail Batch dan 04.1 Batch Ditolak. */
 export default function DetailBatch() {
-    const { batch, saudara, issues, staging, filters } = usePage<Props>().props;
+    const { batch, saudara, issues, staging, fakta, dibatalkan, filters } = usePage<Props>().props;
     const [aksi, setAksi] = useState<Aksi>(null);
     const [proses, setProses] = useState(false);
+    const [rollbackBaris, setRollbackBaris] = useState<{ id: number; label: string } | null>(null);
+    const [commitUlang, setCommitUlang] = useState<string | null>(null);
+    const [cari, setCari] = useState(filters.cari ?? '');
+    const kolomModul = KOLOM[batch.modul ?? ''] ?? [];
+
+    // Tunda pencarian agar tidak memuat ulang di setiap ketukan.
+    useEffect(() => {
+        if (cari === (filters.cari ?? '')) return;
+        const t = setTimeout(() => router.get(route('unggah.show', batch.id), { ...filters, cari: cari || undefined }, { preserveScroll: true, preserveState: true, only: ['fakta', 'filters'] }), 400);
+        return () => clearTimeout(t);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [cari]);
 
     useEffect(() => {
         if (batch.status !== 'diproses' && !saudara.some((s) => s.status === 'diproses')) return;
@@ -121,6 +154,74 @@ export default function DetailBatch() {
             header: JUDUL_KOLOM[k] ?? k,
             cell: ({ row }) => <span className={cn('whitespace-nowrap', MONO.includes(k) && 'font-mono')}>{tampil(k, row.original.data)}</span>,
         })),
+    ];
+
+    const labelBaris = (r: { data: Record<string, unknown> }) =>
+        [r.data.petugas_login, r.data.idpel ? `IDPEL ${r.data.idpel}` : null, r.data.kode_rbm ?? r.data.kdrbm, r.data.hari_baca ? `Hari ${r.data.hari_baca}` : null]
+            .filter(Boolean)
+            .join(' · ');
+
+    const columnsFakta: ColumnDef<BarisFakta>[] = [
+        { header: 'LOGIN ACMT', cell: ({ row: { original: r } }) => <span className={cn('font-mono', !r.biller && 'text-pln-yellow-ink')}>{String(r.data.petugas_login ?? '–')}</span> },
+        { header: 'BILLER', cell: ({ row: { original: r } }) => r.biller ?? <StatusChip label="Belum Terpetakan" tone="waiting" /> },
+        ...kolomModul.map<ColumnDef<BarisFakta>>((k) => ({
+            id: k,
+            header: JUDUL_KOLOM[k] ?? k,
+            cell: ({ row }) => <span className={cn('whitespace-nowrap', MONO.includes(k) && 'font-mono')}>{tampil(k, row.original.data)}</span>,
+        })),
+        ...(batch.bisa.rollback
+            ? [
+                  {
+                      id: 'aksi',
+                      header: 'AKSI',
+                      cell: ({ row: { original: r } }) => (
+                          <Button variant="reject" size="sm" onClick={() => setRollbackBaris({ id: r.id, label: labelBaris(r) })}>
+                              Batalkan
+                          </Button>
+                      ),
+                  } satisfies ColumnDef<BarisFakta>,
+              ]
+            : []),
+    ];
+
+    const jalankanCommitUlang = (kunci: string) =>
+        router.post(route('unggah.baris.commit', [batch.id, kunci]), {}, { preserveScroll: true, onStart: () => setCommitUlang(kunci), onFinish: () => setCommitUlang(null) });
+
+    const columnsDibatalkan: ColumnDef<BarisDibatalkan>[] = [
+        { header: 'LOGIN ACMT', cell: ({ row: { original: r } }) => <span className="font-mono">{String(r.data.petugas_login ?? '–')}</span> },
+        { header: 'BILLER', cell: ({ row: { original: r } }) => r.biller ?? '–' },
+        ...kolomModul
+            .filter((k) => k !== 'rentang')
+            .map<ColumnDef<BarisDibatalkan>>((k) => ({
+                id: k,
+                header: JUDUL_KOLOM[k] ?? k,
+                cell: ({ row }) => <span className={cn('whitespace-nowrap', MONO.includes(k) && 'font-mono')}>{tampil(k, row.original.data)}</span>,
+            })),
+        {
+            header: 'ALASAN DIBATALKAN',
+            cell: ({ row: { original: r } }) => (
+                <span title={`${r.oleh ?? '–'} · ${formatTanggalWaktu(r.waktu)}`}>
+                    {r.alasan}
+                    <span className="block text-[10px] text-muted-ink">
+                        {r.oleh ?? '–'} · {formatTanggal(r.waktu, 'd MMM HH:mm')}
+                    </span>
+                </span>
+            ),
+        },
+        ...(batch.bisa.rollback
+            ? [
+                  {
+                      id: 'aksi',
+                      header: 'AKSI',
+                      cell: ({ row: { original: r } }) => (
+                          <Button variant="success" size="sm" disabled={commitUlang !== null} onClick={() => jalankanCommitUlang(r.kunci)}>
+                              {commitUlang === r.kunci && <LoaderCircle className="animate-spin" />}
+                              Commit Ulang
+                          </Button>
+                      ),
+                  } satisfies ColumnDef<BarisDibatalkan>,
+              ]
+            : []),
     ];
 
     return (
@@ -211,12 +312,52 @@ export default function DetailBatch() {
                     <Kartu judul={`Pratinjau Data Berkas (${staging.current_page === 1 ? `${staging.data.length} Baris Pertama` : `Baris ${staging.from}–${staging.to}`})`}>
                         <DataTable columns={columnsStaging} data={staging} getRowId={(r) => String(r.row_number)} />
                     </Kartu>
+                ) : fakta ? (
+                    <Kartu
+                        id="data-final"
+                        judul={`Data di Tabel Final (${formatNumber(fakta.total)} Baris)`}
+                        subjudul={
+                            batch.bisa.rollback
+                                ? 'Batalkan per baris: baris keluar dari skor tetapi tidak dihapus, dan bisa di-commit ulang. Alasan wajib dan tercatat di Audit Trail.'
+                                : 'Periode sudah ditutup; data terkunci.'
+                        }
+                        aksi={
+                            <>
+                                {dibatalkan.length > 0 && <StatusChip label={`${formatNumber(dibatalkan.length)} baris dibatalkan`} tone="waiting" />}
+                                <Input
+                                    type="search"
+                                    className="h-9 w-56"
+                                    aria-label="Cari baris"
+                                    placeholder={batch.modul === 'baca_ulang' || batch.modul === 'prabayar' ? 'Cari login / IDPEL…' : 'Cari login / kode RBM…'}
+                                    value={cari}
+                                    onChange={(e) => setCari(e.target.value)}
+                                />
+                            </>
+                        }
+                    >
+                        <DataTable columns={columnsFakta} data={fakta} getRowId={(r) => String(r.id)} empty={filters.cari ? 'Tidak ada baris yang cocok.' : 'Semua baris batch ini sedang dibatalkan.'} />
+                    </Kartu>
                 ) : (
                     (batch.status === 'committed' || batch.status === 'digantikan') && (
                         <Notice tone="success">
                             Data sudah di tabel final{batch.committed_at && ` sejak ${formatTanggalWaktu(batch.committed_at)}`}; baris staging dihapus. Berkas asli tersimpan (SHA-256 {batch.checksum.slice(0, 12)}…).
                         </Notice>
                     )
+                )}
+
+                {dibatalkan.length > 0 && (
+                    <Kartu
+                        id="baris-dibatalkan"
+                        className="border-[1.5px] border-pln-yellow-line"
+                        judul={`Baris Dibatalkan (${formatNumber(dibatalkan.length)})`}
+                        subjudul={
+                            batch.status === 'committed'
+                                ? 'Tidak ikut skor, tetapi tetap tersimpan. Tekan Commit Ulang untuk mengembalikan baris ke skor.'
+                                : 'Tetap di luar skor saat batch ini di-commit. Commit Ulang per baris tersedia setelah batch berstatus Committed.'
+                        }
+                    >
+                        <DataTable columns={columnsDibatalkan} data={dibatalkan} getRowId={(r) => r.kunci} />
+                    </Kartu>
                 )}
 
                 {(batch.status === 'siap_commit' || ditolak || batch.bisa.rollback) && (
@@ -228,7 +369,7 @@ export default function DetailBatch() {
                                   ? batch.akan_menggantikan
                                       ? `Commit akan menggantikan data dari berkas ${batch.akan_menggantikan} & menghitung ulang skor seluruh biller.`
                                       : 'Commit menulis data ke tabel final & menghitung ulang skor seluruh biller.'
-                                  : 'Rollback tersedia selama periode masih Terbuka. Skor seluruh biller dihitung ulang.'}
+                                  : 'Untuk sebagian data, pakai tombol Batalkan per baris di tabel di atas. Batalkan Commit mengeluarkan seluruh data batch dari skor tanpa menghapusnya; batch kembali ke Siap Commit dan bisa di-commit ulang.'}
                         </p>
                         <div className="flex flex-wrap gap-2.5">
                             {batch.bisa.batal && (
@@ -237,8 +378,8 @@ export default function DetailBatch() {
                                 </Button>
                             )}
                             {batch.bisa.rollback && (
-                                <Button variant="reject" onClick={() => setAksi('rollback')}>
-                                    Rollback
+                                <Button variant="secondary" className="text-pln-red" onClick={() => setAksi('rollback')}>
+                                    Batalkan Commit Batch
                                 </Button>
                             )}
                             {ditolak && (
@@ -284,6 +425,7 @@ export default function DetailBatch() {
                 onConfirm={jalankan}
             />
             <DialogRollback batch={aksi === 'rollback' ? batch : null} processing={proses} onClose={() => setAksi(null)} onConfirm={jalankan} />
+            <DialogRollbackBaris batchId={batch.id} baris={rollbackBaris} onClose={() => setRollbackBaris(null)} />
         </>
     );
 }

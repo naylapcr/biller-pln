@@ -90,6 +90,9 @@ class ProfileController extends Controller
         $user = $request->user();
         $berkas = $request->file('foto');
         $path = $berkas->storeAs('profil', $user->id.'-'.Str::random(8).'.'.($berkas->guessExtension() ?: 'jpg'), ['disk' => LayananAbsensi::disk()]);
+        if ($path === false) {
+            return back()->with('error', 'Foto gagal disimpan ke penyimpanan. Coba lagi atau hubungi Super Admin.');
+        }
         if ($user->foto_path) {
             Storage::disk(LayananAbsensi::disk())->delete($user->foto_path);
         }
