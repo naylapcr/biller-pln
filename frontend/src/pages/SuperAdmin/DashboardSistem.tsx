@@ -23,8 +23,6 @@ import type { Option, PageProps, PeriodeInfo } from '@/types';
 
 interface Sistem {
     akun_aktif: { super_admin: number; admin: number; biller: number };
-    akun_terkunci: number;
-    wajib_ganti_sandi: number;
     absensi_hari_ini: { total: number; hadir: number; terlambat: number; izin: number; sakit: number; alpa: number; belum: number };
     belum_terpetakan: number;
     belum_baris: number;
@@ -99,7 +97,7 @@ export default function DashboardSistem() {
                             {formatNumber(sistem.belum_terpetakan)} login ACMT belum terpetakan · {formatNumber(sistem.belum_baris)} baris data belum masuk skor biller mana pun.
                         </Notice>
                     )}
-                    <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid gap-3.5 md:grid-cols-3">
                         <StatCard
                             label="Total Akun Aktif"
                             value={`${formatNumber(totalAkun)} Akun`}
@@ -112,16 +110,6 @@ export default function DashboardSistem() {
                             caption={
                                 <Link href={route('pengaturan.koreksi-absensi.index')} className="hover:text-pln-blue hover:underline">
                                     {formatNumber(absen.terlambat)} terlambat · {formatNumber(absen.izin + absen.sakit)} izin/sakit · {formatNumber(absen.belum)} belum absen
-                                </Link>
-                            }
-                        />
-                        <StatCard
-                            label="Keamanan Akun"
-                            value={sistem.akun_terkunci > 0 ? `${formatNumber(sistem.akun_terkunci)} Terkunci` : 'Aman'}
-                            valueClassName={sistem.akun_terkunci > 0 ? 'text-pln-red' : 'text-success'}
-                            caption={
-                                <Link href={route('pengaturan.users.index')} className="hover:text-pln-blue hover:underline">
-                                    {sistem.wajib_ganti_sandi > 0 ? `${formatNumber(sistem.wajib_ganti_sandi)} akun wajib ganti kata sandi` : 'Semua kata sandi sudah diganti'}
                                 </Link>
                             }
                         />
