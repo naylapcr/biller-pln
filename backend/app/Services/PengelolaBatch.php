@@ -49,8 +49,12 @@ class PengelolaBatch
         $path = "{$periode->kode}/".($modul?->value ?? 'otomatis')."/{$id}.{$ekstensi}";
         // Disk S3 memakai 'throw' => false: gagal simpan hanya mengembalikan false, jadi wajib dicek.
         if (Storage::disk($this->disk())->putFileAs(dirname($path), $berkas, basename($path)) === false) {
-            throw new KonflikBatch('Berkas gagal disimpan ke penyimpanan (Supabase Storage), jadi belum diproses. '
-                .'Periksa pengaturan AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_DEFAULT_REGION, AWS_BUCKET, AWS_ENDPOINT, dan AWS_USE_PATH_STYLE_ENDPOINT di server, lalu unggah ulang.');
+            $alasan = $this->cobaSimpanLangsung($path, $berkas);
+            if ($alasan !== null) {
+                throw new KonflikBatch('Berkas gagal disimpan ke penyimpanan (Supabase Storage), jadi belum diproses. '
+                    ."Alasan dari penyimpanan: {$alasan}. "
+                    .'Periksa pengaturan AWS_* di server, lalu unggah ulang.');
+            }
         }
 
         $batch = UploadBatch::create([
@@ -70,6 +74,38 @@ class PengelolaBatch
         ParseUploadJob::dispatch($batch->id);
 
         return $batch;
+    }
+
+    /**
+     * Ulangi simpan langsung lewat Flysystem agar galatnya terlihat (disk memakai 'throw' => false).
+     * Mengembalikan null bila percobaan ulang berhasil, atau alasan singkat dari penyimpanan bila gagal.
+     */
+    private function cobaSimpanLangsung(string $path, UploadedFile $berkas): ?string
+    {
+        $aliran = null;
+        try {
+            $aliran = fopen($berkas->getRealPath(), 'rb');
+            Storage::disk($this->disk())->getDriver()->writeStream($path, $aliran);
+
+            return null;
+        } catch (Throwable $e) {
+            report($e);
+            // Cari galat AWS (kode + pesan, tanpa kunci rahasia) di rantai galat; bila tidak ada, pakai galat terdalam.
+            for ($g = $e; $g; $g = $g->getPrevious()) {
+                if (method_exists($g, 'getAwsErrorCode') && $g->getAwsErrorCode()) {
+                    $status = method_exists($g, 'getStatusCode') && $g->getStatusCode() ? " (HTTP {$g->getStatusCode()})" : '';
+
+                    return trim($g->getAwsErrorCode().$status.' '.(method_exists($g, 'getAwsErrorMessage') ? (string) $g->getAwsErrorMessage() : ''));
+                }
+                $e = $g;
+            }
+
+            return class_basename($e).': '.Str::limit($e->getMessage(), 220);
+        } finally {
+            if (is_resource($aliran)) {
+                fclose($aliran);
+            }
+        }
     }
 
     /** Langkah 3–4: parse setiap sheet yang dikenali ke staging dan validasi. Satu batch per modul. */
