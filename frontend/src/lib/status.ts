@@ -87,7 +87,7 @@ export function warnaSkor(kategori: string | null | undefined): string {
 export function toneAksi(aksi: string): StatusTone {
     if (/^(CLOSE|DELETE|ROLLBACK|LOCK|CANCEL)/.test(aksi)) return 'danger';
     if (/^(UPDATE|CHANGE)/.test(aksi)) return 'waiting';
-    if (/^(COMMIT|UPLOAD|RECALCULATE)/.test(aksi)) return 'info';
+    if (/^(COMMIT|RECOMMIT|UPLOAD|RECALCULATE)/.test(aksi)) return 'info';
     if (/^(ADD|UNLOCK|OPEN|ATTEND)/.test(aksi)) return 'success';
     if (/^CORRECT/.test(aksi)) return 'violet';
     if (/^CREATE/.test(aksi)) return 'sky';

@@ -1,5 +1,6 @@
 import { Head, router, useForm, usePage } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
+import { useState } from 'react';
 
 import type { BarisHarian } from '@/components/shared/TabelPantauanHarian';
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable';
@@ -27,6 +28,8 @@ interface RiwayatKoreksi {
     waktu: string | null;
 }
 
+type StatusSebelum = StatusAbsensi | 'belum';
+
 type Props = PageProps<{
     tanggal: string;
     hariIni: string;
@@ -39,6 +42,18 @@ type Props = PageProps<{
 function FormKoreksi({ tanggal, hariIni, harian, statusOptions }: Pick<Props, 'tanggal' | 'hariIni' | 'harian' | 'statusOptions'>) {
     const form = useForm({ user_id: '', tanggal, status: 'hadir' as StatusAbsensi, alasan_diubah: '' });
     const target = harian.find((h) => String(h.user_id) === form.data.user_id);
+    // Status Sebelum bisa dipilih untuk menyaring daftar petugas (mis. hanya yang Alpa); memilih petugas mengisinya otomatis.
+    const [sebelum, setSebelum] = useState<StatusSebelum | ''>('');
+    const pilihan = sebelum ? harian.filter((h) => h.status === sebelum) : harian;
+    const gantiSebelum = (s: StatusSebelum | '') => {
+        setSebelum(s);
+        if (target && s && target.status !== s) form.setData('user_id', '');
+    };
+    const gantiPetugas = (id: string) => {
+        form.setData('user_id', id);
+        const h = harian.find((x) => String(x.user_id) === id);
+        if (h) setSebelum(h.status);
+    };
 
     const gantiTanggal = (t: string) => {
         form.setData('tanggal', t);
@@ -56,9 +71,9 @@ function FormKoreksi({ tanggal, hariIni, harian, statusOptions }: Pick<Props, 't
             >
                 <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                     <FormField id="user_id" label="Petugas (Biller / Koordinator)" error={form.errors.user_id}>
-                        <NativeSelect id="user_id" className="[&>select]:h-[37px] [&>select]:bg-canvas" value={form.data.user_id} onChange={(e) => form.setData('user_id', e.target.value)}>
-                            <option value="">Pilih petugas…</option>
-                            {harian.map((h) => (
+                        <NativeSelect id="user_id" className="[&>select]:h-[37px] [&>select]:bg-canvas" value={form.data.user_id} onChange={(e) => gantiPetugas(e.target.value)}>
+                            <option value="">{pilihan.length ? 'Pilih petugas…' : 'Tidak ada petugas dengan status ini'}</option>
+                            {pilihan.map((h) => (
                                 <option key={h.user_id} value={h.user_id}>
                                     {h.nama} ({h.nip})
                                 </option>
@@ -69,7 +84,14 @@ function FormKoreksi({ tanggal, hariIni, harian, statusOptions }: Pick<Props, 't
                         <Input id="tanggal" type="date" className="font-semibold" value={form.data.tanggal} max={hariIni} onChange={(e) => e.target.value && gantiTanggal(e.target.value)} />
                     </FormField>
                     <FormField id="sebelum" label="Status Sebelum">
-                        <Input id="sebelum" className="font-semibold" disabled value={target ? STATUS_ABSENSI[target.status].label : '—'} readOnly />
+                        <NativeSelect id="sebelum" className="[&>select]:h-[37px] [&>select]:bg-canvas" value={sebelum} onChange={(e) => gantiSebelum(e.target.value as StatusSebelum | '')}>
+                            <option value="">Semua status</option>
+                            {(Object.keys(STATUS_ABSENSI) as StatusSebelum[]).map((s) => (
+                                <option key={s} value={s}>
+                                    {STATUS_ABSENSI[s].label} ({harian.filter((h) => h.status === s).length})
+                                </option>
+                            ))}
+                        </NativeSelect>
                     </FormField>
                     <FormField id="status" label="Status Koreksi Baru" error={form.errors.status}>
                         <NativeSelect id="status" className="[&>select]:h-[37px] [&>select]:bg-canvas" value={form.data.status} onChange={(e) => form.setData('status', e.target.value as StatusAbsensi)}>
@@ -92,7 +114,7 @@ function FormKoreksi({ tanggal, hariIni, harian, statusOptions }: Pick<Props, 't
                     />
                 </FormField>
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                    <p className="text-[11px] text-muted-ink">Koreksi absensi hanya untuk kedisiplinan dan tidak mengubah skor kinerja bulanan.</p>
+                    <p className="text-[11px] text-muted-ink">Koreksi absensi biller otomatis menghitung ulang skor kinerja bulanan pada periode yang masih terbuka dan tercatat di Audit Trail.</p>
                     <Button type="submit" disabled={form.processing || !target || form.data.alasan_diubah.trim().length < 5}>
                         {form.processing && <LoaderCircle className="animate-spin" />}
                         Simpan Koreksi Absensi ✓

@@ -2,7 +2,6 @@ import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { LoaderCircle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
-import DialogRollback from '@/components/koordinator/DialogRollback';
 import ModalFormatKolom from '@/components/koordinator/ModalFormatKolom';
 import UnggahDropzone from '@/components/koordinator/UnggahDropzone';
 import ChipPeriode from '@/components/shared/ChipPeriode';
@@ -14,7 +13,6 @@ import PageHeader from '@/components/ui/PageHeader';
 import StatusChip from '@/components/ui/StatusChip';
 import { Button } from '@/components/ui/button';
 import { NativeSelect } from '@/components/ui/native-select';
-import { useConfirmAction } from '@/hooks/useConfirmAction';
 import { layoutKoordinator } from '@/layouts/KoordinatorLayout/KoordinatorLayout';
 import { formatNumber, formatTanggalWaktu } from '@/lib/format';
 import { labelBatch, type StatusBatch } from '@/lib/status';
@@ -64,7 +62,6 @@ const VALIDASI = [
 export default function PortalUnggah() {
     const { periode, periodeOptions, periodeTerbuka, modulOptions, modulMenunggu, filters, batches, maksKb } = usePage<Props>().props;
     const [format, setFormat] = useState(false);
-    const rollback = useConfirmAction<BatchRingkas>();
     const form = useForm<{ file: File | null; periode: string; modul: string }>({ file: null, periode: '', modul: '' });
     const terbaru = batches.data[0];
 
@@ -114,9 +111,10 @@ export default function PortalUnggah() {
             header: 'AKSI',
             cell: ({ row: { original: b } }) => (
                 // Satu aksi per baris seperti Figma 02.3; detail batch tetap terbuka lewat klik BATCH ID.
+                // Pembatalan (per baris atau seluruh commit) dilakukan di halaman detail batch; data tidak dihapus.
                 b.status === 'committed' && periode?.terbuka ? (
-                    <Button variant="reject" size="sm" onClick={() => rollback.ask(b)}>
-                        Rollback
+                    <Button variant="reject" size="sm" asChild>
+                        <Link href={`${route('unggah.show', b.id)}#data-final`}>Batalkan Data</Link>
                     </Button>
                 ) : (
                     <Button variant={b.status === 'siap_commit' ? 'default' : 'secondary'} size="sm" asChild>
@@ -209,7 +207,7 @@ export default function PortalUnggah() {
 
                 <Kartu
                     judul={`Riwayat Unggah Batch — Periode BLTH ${periode?.kode ?? '–'}`}
-                    subjudul="Rollback tersedia selama periode masih Terbuka. Setiap commit/rollback menghitung ulang skor penuh."
+                    subjudul="Data yang sudah di-commit bisa dibatalkan per baris atau seluruhnya di detail batch tanpa dihapus, lalu di-commit ulang. Setiap perubahan menghitung ulang skor penuh."
                     aksi={
                         <>
                             <NativeSelect
@@ -238,12 +236,6 @@ export default function PortalUnggah() {
             </div>
 
             <ModalFormatKolom open={format} onOpenChange={setFormat} />
-            <DialogRollback
-                batch={rollback.target}
-                processing={rollback.processing}
-                onClose={rollback.close}
-                onConfirm={() => rollback.target && rollback.run('post', route('unggah.rollback', rollback.target.id))}
-            />
         </>
     );
 }

@@ -4,6 +4,8 @@ use App\Models\Biller;
 use App\Models\User;
 use App\Parsers\PembacaBerkas;
 use App\Parsers\PenguraiBerkas;
+use App\Services\LaporanKinerja;
+use App\Services\ParameterSkor;
 use App\Services\PengelolaBatch;
 use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
@@ -72,4 +74,29 @@ test('riwayat koreksi menampilkan status sebelum dan sesudah', function () {
     $this->actingAs($sa)->get('/pengaturan/koreksi-absensi')->assertInertia(fn (Assert $p) => $p->has('riwayat', 2)
         ->where('riwayat.0.sebelum', 'hadir')->where('riwayat.0.status', 'sakit')->where('riwayat.0.petugas', $user->nama)
         ->where('riwayat.1.sebelum', 'belum'));
+});
+
+test('catatan kaki PDF peringkat memakai rumus Bonus Hari J terbaru dan bobot parameter', function () {
+    $aturan = app(ParameterSkor::class)->untuk($this->periode);
+    $aturan['w_realisasi'] = 50;
+    $aturan['w_eviden'] = 25;
+    $aturan['w_kecepatan'] = 25;
+    $aturan['bobot_bonus_j'] = 3.0;
+
+    $html = view('laporan.peringkat', [
+        'periode' => $this->periode,
+        'baris' => collect(),
+        'ringkasan' => app(LaporanKinerja::class)->ringkasan($this->periode),
+        'aturan' => $aturan,
+        'dicetak' => now(),
+        'oleh' => $this->admin->nama,
+    ])->render();
+
+    expect($html)
+        ->toContain('total pelanggan biller')
+        ->toContain('maks. 3,0 poin')
+        ->toContain('50% realisasi + 25% eviden + 25% kecepatan')
+        ->not->toContain('terbanyak di antara biller');
+
+    $this->actingAs($this->admin)->get('/laporan/202611.pdf')->assertOk();
 });

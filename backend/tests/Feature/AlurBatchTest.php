@@ -91,7 +91,8 @@ test('rollback mengembalikan tabel final dan skor ke keadaan sebelum commit', fu
 
     $this->actingAs($this->admin)->post("/unggah/{$kedua->id}/rollback")->assertSessionHas('success');
 
-    expect($kedua->fresh()->status)->toBe(StatusBatch::Dibatalkan)
+    expect($kedua->fresh()->status)->toBe(StatusBatch::SiapCommit)
+        ->and($kedua->stagingRows()->count())->toBe(1)
         ->and($pertama->fresh()->status)->toBe(StatusBatch::Committed)
         ->and(ReadingLog::orderBy('id')->get(['kode_rbm', 'terbaca'])->toArray())->toBe($logAwal)
         ->and(MonthlyScore::orderBy('biller_id')->pluck('final_score', 'biller_id')->all())->toBe($skorAwal);
@@ -161,4 +162,121 @@ test('berkas selain xlsx dan csv ditolak', function () {
         'file' => UploadedFile::fake()->create('rekap.pdf', 10),
         'periode' => '202611',
     ])->assertSessionHasErrors('file');
+});
+
+test('membatalkan satu baris tidak menghapusnya: keluar dari skor, wajib beralasan, dan bisa di-commit ulang', function () {
+    $batch = unggah($this, berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/commit");
+    $total = ReadingLog::where('batch_id', $batch->id)->count();
+    $target = ReadingLog::where('batch_id', $batch->id)->orderBy('id')->first();
+    $skorAwal = MonthlyScore::orderBy('biller_id')->pluck('final_score', 'biller_id')->all();
+
+    $this->actingAs($this->admin)->get("/unggah/{$batch->id}")
+        ->assertInertia(fn (Assert $p) => $p->where('fakta.total', $total)->where('fakta.data.0.id', $target->id));
+
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/baris/{$target->id}/batal", ['alasan' => ''])
+        ->assertSessionHasErrors('alasan');
+    expect(ReadingLog::where('batch_id', $batch->id)->count())->toBe($total);
+
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/baris/{$target->id}/batal", ['alasan' => 'Salah input hari baca'])
+        ->assertSessionHas('success');
+
+    $batch->refresh();
+    $entri = $batch->ringkasan['dibatalkan'][0];
+    expect(ReadingLog::where('batch_id', $batch->id)->count())->toBe($total - 1)
+        ->and($batch->status)->toBe(StatusBatch::Committed)
+        ->and($entri['data']['kode_rbm'])->toBe($target->kode_rbm)
+        ->and($entri['alasan'])->toBe('Salah input hari baca')
+        ->and(\App\Models\AuditLog::where('aksi', 'CANCEL_ROW')->exists())->toBeTrue();
+
+    $this->actingAs($this->admin)->get("/unggah/{$batch->id}")
+        ->assertInertia(fn (Assert $p) => $p->where('fakta.total', $total - 1)->where('dibatalkan.0.kunci', $entri['kunci']));
+
+    // Commit ulang: baris kembali dan skor sama seperti sebelum dibatalkan.
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/baris-batal/{$entri['kunci']}/commit")->assertSessionHas('success');
+    expect(ReadingLog::where('batch_id', $batch->id)->count())->toBe($total)
+        ->and(ReadingLog::where('batch_id', $batch->id)->where('kode_rbm', $target->kode_rbm)->where('hari_baca', $target->hari_baca)->exists())->toBeTrue()
+        ->and($batch->fresh()->ringkasan['dibatalkan'])->toBe([])
+        ->and(MonthlyScore::orderBy('biller_id')->pluck('final_score', 'biller_id')->all())->toBe($skorAwal)
+        ->and(\App\Models\AuditLog::where('aksi', 'RECOMMIT_ROW')->exists())->toBeTrue();
+
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/baris-batal/{$entri['kunci']}/commit")->assertSessionHas('error');
+});
+
+test('membatalkan commit batch tidak menghapus data: batch kembali Siap Commit dan bisa di-commit ulang', function () {
+    $batch = unggah($this, berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/commit");
+    $total = ReadingLog::count();
+    $target = ReadingLog::orderBy('id')->first();
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/baris/{$target->id}/batal", ['alasan' => 'Data ganda'])->assertSessionHas('success');
+
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/rollback")->assertSessionHas('success');
+    $batch->refresh();
+    expect($batch->status)->toBe(StatusBatch::SiapCommit)
+        ->and(ReadingLog::count())->toBe(0)
+        ->and($batch->stagingRows()->count())->toBe($total)
+        ->and($batch->ringkasan['dibatalkan'])->toHaveCount(1);
+
+    // Commit ulang dari web: baris yang dibatalkan satu per satu tetap di luar.
+    $this->actingAs($this->admin)->post("/unggah/{$batch->id}/commit")->assertSessionHas('success');
+    expect($batch->fresh()->status)->toBe(StatusBatch::Committed)
+        ->and(ReadingLog::count())->toBe($total - 1)
+        ->and($batch->fresh()->ringkasan['dibatalkan'])->toHaveCount(1);
+});
+
+test('baris yang dibatalkan tidak ikut kembali saat batchnya dipulihkan', function () {
+    $pertama = unggah($this, berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$pertama->id}/commit");
+    $total = ReadingLog::count();
+    $target = ReadingLog::orderBy('id')->first(['kode_rbm', 'hari_baca', 'petugas_login', 'terbaca', 'id']);
+    $this->actingAs($this->admin)->post("/unggah/{$pertama->id}/baris/{$target->id}/batal", ['alasan' => 'Data ganda'])->assertSessionHas('success');
+
+    $kedua = unggah($this, berkasAcmt(fn ($c) => $c->tunggal([
+        ['hari' => 'A', 'login' => '18111.AKMAL', 'kode' => 'AWA', 'jml' => 10, 'terbaca' => 10, 'foto' => 10],
+    ]), petugasKecil(), nama: 'kecil.xlsx'), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$kedua->id}/commit");
+    $this->actingAs($this->admin)->post("/unggah/{$kedua->id}/rollback")->assertSessionHas('success');
+
+    expect($pertama->fresh()->status)->toBe(StatusBatch::Committed)
+        ->and(ReadingLog::count())->toBe($total - 1)
+        ->and(ReadingLog::where('kode_rbm', $target->kode_rbm)->where('hari_baca', $target->hari_baca)
+            ->where('petugas_login', $target->petugas_login)->where('terbaca', $target->terbaca)->exists())->toBeFalse();
+});
+
+test('unggahan ditolak dengan pesan jelas bila berkas gagal disimpan ke penyimpanan', function () {
+    $gagal = Mockery::mock(\Illuminate\Filesystem\FilesystemAdapter::class);
+    $gagal->shouldReceive('putFileAs')->andReturn(false);
+    Storage::set('unggahan', $gagal);
+
+    $this->actingAs($this->admin)->post('/unggah', ['file' => berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'periode' => '202611'])
+        ->assertSessionHas('error', fn (string $pesan) => str_contains($pesan, 'gagal disimpan'));
+
+    expect(UploadBatch::count())->toBe(0);
+});
+
+test('kunci penyimpanan yang kosong disebut namanya di pesan galat', function () {
+    config(['filesystems.disks.unggahan' => ['driver' => 's3', 'key' => null, 'secret' => '', 'region' => 'ap-southeast-1', 'bucket' => 'b', 'endpoint' => 'https://contoh.test']]);
+    $gagal = Mockery::mock(\Illuminate\Filesystem\FilesystemAdapter::class);
+    $gagal->shouldReceive('putFileAs')->andReturn(false);
+    Storage::set('unggahan', $gagal);
+
+    $this->actingAs($this->admin)->post('/unggah', ['file' => berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'periode' => '202611'])
+        ->assertSessionHas('error', fn (string $p) => str_contains($p, 'kosong di server: SUPABASE_S3_KEY, SUPABASE_S3_SECRET.'));
+    expect(UploadBatch::count())->toBe(0);
+});
+
+test('rollback ditolak dengan pesan ramah bila berkas asli batch sebelumnya hilang', function () {
+    $pertama = unggah($this, berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil()), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$pertama->id}/commit")->assertSessionHas('success');
+
+    $kedua = unggah($this, berkasAcmt(fn ($c) => $c->tunggal([
+        ['hari' => 'A', 'login' => '18111.AKMAL', 'kode' => 'AWA', 'jml' => 10, 'terbaca' => 10, 'foto' => 10],
+    ]), petugasKecil(), nama: 'kecil.xlsx'), 'pascabayar_tunggal');
+    $this->actingAs($this->admin)->post("/unggah/{$kedua->id}/commit")->assertSessionHas('success');
+
+    Storage::disk('unggahan')->delete($pertama->storage_path);
+    $this->actingAs($this->admin)->post("/unggah/{$kedua->id}/rollback")
+        ->assertSessionHas('error', fn (string $pesan) => str_contains($pesan, 'batch sebelumnya'));
+
+    expect($kedua->fresh()->status)->toBe(StatusBatch::Committed);
 });

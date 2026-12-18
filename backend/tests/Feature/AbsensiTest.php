@@ -251,3 +251,21 @@ test('biller tidak bisa membuka pantauan dan rekap absensi (403)', function () {
     $this->actingAs($this->userAkmal)->get('/absensi')->assertForbidden();
     $this->actingAs($this->userAkmal)->get('/pengaturan/koreksi-absensi')->assertForbidden();
 });
+
+test('absen mandiri biller memicu hitung ulang skor bila periode bulan berikutnya terbuka dan sudah punya skor', function () {
+    $periode = bukaPeriode('202612');
+    $pengelola = app(PengelolaBatch::class);
+    $batch = $pengelola->unggah(berkasAcmt(fn ($c) => $c->tunggal(), petugasKecil(), '202612'), $periode, null, superAdmin());
+    $pengelola->commit($batch->fresh(), superAdmin());
+
+    $awal = MonthlyScore::where('period_id', $periode->id)->where('biller_id', $this->akmal->id)->sole();
+    expect($awal->nilai_kehadiran)->toBeNull();
+
+    $this->actingAs($this->userAkmal)->post('/saya/absensi', $this->dekat + ['status' => 'hadir'])->assertSessionHas('success');
+    $masuk = MonthlyScore::where('period_id', $periode->id)->where('biller_id', $this->akmal->id)->sole();
+    expect($masuk->nilai_kehadiran)->toBe(100.0);
+
+    $this->travelTo(jamWib(16, 40));
+    $this->actingAs($this->userAkmal)->post('/saya/absensi/pulang', $this->dekat)->assertSessionHas('success');
+    expect($masuk->fresh()->nilai_kehadiran)->toBe(100.0);
+});

@@ -70,6 +70,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/unggah/{batch}/berkas', [UnggahController::class, 'berkas'])->whereUuid('batch')->name('unggah.berkas');
         Route::post('/unggah/{batch}/commit', [UnggahController::class, 'commit'])->whereUuid('batch')->name('unggah.commit');
         Route::post('/unggah/{batch}/rollback', [UnggahController::class, 'rollback'])->whereUuid('batch')->name('unggah.rollback');
+        Route::post('/unggah/{batch}/baris/{baris}/batal', [UnggahController::class, 'batalkanBaris'])->whereUuid('batch')->whereNumber('baris')->name('unggah.baris.batal');
+        Route::post('/unggah/{batch}/baris-batal/{kunci}/commit', [UnggahController::class, 'commitUlangBaris'])->whereUuid('batch')->whereUuid('kunci')->name('unggah.baris.commit');
         Route::delete('/unggah/{batch}', [UnggahController::class, 'destroy'])->whereUuid('batch')->name('unggah.destroy');
 
         Route::get('/pemetaan', [PemetaanController::class, 'index'])->name('pemetaan.index');

@@ -78,7 +78,7 @@ export default function AuditTrail() {
         <>
             <Head title="Audit Trail" />
             <PageHeader
-                title="Audit Trail Sistem (audit_logs)"
+                title="Audit Trail Sistem"
                 description="Rekam jejak permanen seluruh perubahan akun, parameter skor, pemetaan alias, koreksi absensi, & penutupan periode"
                 actions={
                     <>
@@ -97,7 +97,7 @@ export default function AuditTrail() {
                 }
             />
             <Kartu
-                judul="Log Aktivitas Terbaru (Supabase audit_logs)"
+                judul="Log Aktivitas Terbaru"
                 aksi={
                     <>
                         <Input type="date" className="h-9 w-36" aria-label="Dari tanggal" value={f.values.dari} onChange={(e) => f.set('dari', e.target.value)} />

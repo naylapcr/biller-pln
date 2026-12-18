@@ -11,12 +11,14 @@ interface KartuProps {
     aksiSebaris?: boolean;
     children?: ReactNode;
     className?: string;
+    /** id elemen, untuk tautan langsung ke kartu (contoh #data-final). */
+    id?: string;
 }
 
 /** Kartu putih radius 16 dengan bayangan tipis; judul 15 px tebal dan subjudul 11 px. */
-export default function Kartu({ judul, subjudul, aksi, aksiSebaris = false, children, className }: KartuProps) {
+export default function Kartu({ judul, subjudul, aksi, aksiSebaris = false, children, className, id }: KartuProps) {
     return (
-        <section className={cn('flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-5 shadow-kartu', className)}>
+        <section id={id} className={cn('scroll-mt-4', 'flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-5 shadow-kartu', className)}>
             {(judul || aksi) && (
                 <div className={cn('flex items-center justify-between gap-3', aksiSebaris ? 'flex-nowrap' : 'flex-wrap')}>
                     <div className={cn('min-w-0 flex-1', aksiSebaris ? 'basis-auto' : 'basis-52')}>

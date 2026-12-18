@@ -152,17 +152,21 @@ export default function PeriodeParameter() {
             />
 
             <div className="grid gap-4">
-                <section className="flex flex-wrap items-center gap-3 rounded-2xl border border-line-strong bg-white px-[18px] py-3">
-                    <p className="text-xs font-medium text-muted-ink">Periode Aktif:</p>
-                    <p className="text-[15px] font-bold text-ink">
-                        BLTH {periode.kode} ({periode.nama})
-                    </p>
-                    <StatusChip titik label="Status: Terbuka" tone="success" />
-                    <p className="min-w-0 flex-1 basis-60 text-[11px] font-bold text-pln-blue xl:text-right">Formula: Skor Akhir = (100% − b) × Rata-rata Modul + b × Kehadiran + Bonus Hari J (maks. 100)</p>
-                    {daftar.length > 1 && pilihPeriode}
-                    <Button variant="secondary" onClick={() => setBuka(true)}>
-                        + Buka Periode
-                    </Button>
+                <section className="grid gap-2.5 rounded-2xl border border-line-strong bg-white px-[18px] py-3.5">
+                    <div className="flex flex-wrap items-center gap-3">
+                        <p className="text-xs font-medium text-muted-ink">Periode Aktif:</p>
+                        <p className="text-[15px] font-bold text-ink">
+                            BLTH {periode.kode} ({periode.nama})
+                        </p>
+                        <StatusChip titik label="Status: Terbuka" tone="success" />
+                        <div className="flex flex-wrap items-center gap-3 sm:ml-auto">
+                            {daftar.length > 1 && pilihPeriode}
+                            <Button variant="secondary" onClick={() => setBuka(true)}>
+                                + Buka Periode
+                            </Button>
+                        </div>
+                    </div>
+                    <p className="text-[11px] font-bold text-pln-blue">Formula: Skor Akhir = (100% − b) × Rata-rata Modul + b × Kehadiran + Bonus Hari J (maks. 100)</p>
                 </section>
 
                 <FormParameter key={periode.kode} kode={periode.kode} parameter={parameter} jadwal={periode.jadwal_prabayar} diubah={diubah} />
@@ -262,10 +266,10 @@ function FormParameter({ kode, parameter, jadwal, diubah }: { kode: string; para
                     Parameter belum tersimpan. Periksa isian bertanda merah: {Object.values(form.errors).join(' ')}
                 </Notice>
             )}
-            <div className="grid items-start gap-4 xl:grid-cols-2">
+            <div className="grid gap-4">
                 <Kartu judul={`1. Bobot Modul Pascabayar (Total = ${formatNumber(total)}%)`}>
                     <p className="text-[11px] leading-[14px] text-muted-ink">Nilai dipotong terpisah oleh rasio Baca Ulang & AP2T: nilai × (1 − kasus salah ÷ total plg).</p>
-                    <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                         {angka('w_realisasi', 'w_realisasi / w_stan', { satuan: '%' })}
                         {angka('w_eviden', 'w_eviden (Foto)', { satuan: '%' })}
                         {angka('w_kecepatan', 'w_kecepatan', { satuan: '%' })}
@@ -282,7 +286,7 @@ function FormParameter({ kode, parameter, jadwal, diubah }: { kode: string; para
                         Bonus = pelanggan Hari J terbaca ÷ total pelanggan biller × 100, paling besar sesuai bobot (5 dari 1.493 → +0,33). Jadwal prabayar periode ini:{' '}
                         {formatTanggal(jadwal[0], 'd MMM')} – {formatTanggal(jadwal[1], 'd MMM yyyy')}.
                     </p>
-                    <div className="grid grid-cols-2 gap-2.5">
+                    <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                         {angka('bobot_bonus_j', 'Bobot Maks. Bonus Hari J *', { satuan: 'Poin' })}
                         <FormField id="kdbaca_normal" label="KDBACA Normal (pisahkan koma)" error={form.errors.kdbaca_normal}>
                             <Input id="kdbaca_normal" className="font-mono font-bold" value={form.data.kdbaca_normal} onChange={(e) => form.setData('kdbaca_normal', e.target.value)} />
@@ -310,7 +314,7 @@ function FormParameter({ kode, parameter, jadwal, diubah }: { kode: string; para
                     Nilai kehadiran = rata-rata hari kerja di bulan kerja (bulan sebelum BLTH): hadir tepat waktu 100; terlambat, pulang cepat, atau tidak absen pulang sesuai
                     isian; izin/sakit berlampiran 100 (tanpa lampiran sesuai isian); alpa 0. Absen masuk dan pulang hanya diterima dalam radius dari titik kantor.
                 </p>
-                <div className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                     {angka('bobot_kehadiran', 'Bobot Kehadiran *', { satuan: '%' })}
                     {angka('nilai_terlambat', 'Terlambat / Pulang Cepat', { satuan: '/100' })}
                     {angka('nilai_izin_tanpa_foto', 'Izin/Sakit tanpa Lampiran', { satuan: '/100' })}

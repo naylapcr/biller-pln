@@ -10,7 +10,6 @@
     },
     "rewrites": [{ "source": "/(.*)", "destination": { "service": "app" } }],
     "crons": [
-        { "path": "/cron/catat-alpa", "schedule": "0 16 * * *" },
         { "path": "/cron/bersihkan-staging", "schedule": "0 19 * * *" }
     ]
 }
