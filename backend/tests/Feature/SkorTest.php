@@ -268,3 +268,26 @@ test('tambah alias manual dengan berlaku_mulai dan hapus alias berjalan lewat ru
     $this->actingAs(superAdmin())->delete("/pengaturan/alias/{$alias->id}")->assertSessionHas('success');
     expect(\App\Models\BillerAlias::whereKey($alias->id)->exists())->toBeFalse();
 });
+
+test('pesan galat duplikat login pemetaan menyebut pemilik login utama dan alias', function () {
+    $akmal = Biller::where('login_acmt', '18111.akmal')->firstOrFail();
+
+    $this->actingAs(superAdmin())->postJson('/pengaturan/pemetaan', [
+        'login_acmt' => '18111.AKMAL',
+        'biller_id' => $akmal->id,
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors('login_acmt')
+        ->assertJsonPath('errors.login_acmt.0', 'Login 18111.akmal sudah menjadi login utama milik Akmal (AWA).');
+
+    $this->actingAs(superAdmin())->post('/pengaturan/pemetaan', [
+        'login_acmt' => '18111.akmal_cadangan',
+        'biller_id' => $akmal->id,
+    ])->assertSessionHas('success');
+
+    $this->actingAs(superAdmin())->postJson('/pengaturan/pemetaan', [
+        'login_acmt' => '18111.AKMAL_CADANGAN',
+        'biller_id' => $akmal->id,
+    ])->assertStatus(422)
+        ->assertJsonValidationErrors('login_acmt')
+        ->assertJsonPath('errors.login_acmt.0', 'Login 18111.akmal_cadangan sudah terdaftar sebagai alias milik Akmal (AWA).');
+});

@@ -1,10 +1,11 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
-import { LoaderCircle, Trash2 } from 'lucide-react';
+import { LoaderCircle, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 
 import PeriodeSelect from '@/components/shared/PeriodeSelect';
 import ConfirmDialog from '@/components/ui/ConfirmDialog';
 import DataTable, { type ColumnDef } from '@/components/ui/DataTable';
+import FormDialog from '@/components/ui/FormDialog';
 import FormField from '@/components/ui/FormField';
 import Kartu from '@/components/ui/Kartu';
 import PageHeader from '@/components/ui/PageHeader';
@@ -102,69 +103,88 @@ function BarisPetakan({ login, billerOptions }: { login: LoginBelum; billerOptio
     );
 }
 
-/** Form tambah alias manual agar Super Admin dapat memetakan login sebelum berkas diunggah. */
-function FormTambahAliasManual({ billerOptions }: { billerOptions: Option<number>[] }) {
+/** Dialog opsional untuk menambahkan alias login ACMT cadangan bagi biller aktif. */
+function DialogTambahAlias({
+    open,
+    onOpenChange,
+    billerOptions,
+}: {
+    open: boolean;
+    onOpenChange: (open: boolean) => void;
+    billerOptions: Option<number>[];
+}) {
     const form = useForm({ login_acmt: '', biller_id: '', berlaku_mulai: '' });
 
+    const tutup = (next: boolean) => {
+        if (!next) {
+            form.reset();
+            form.clearErrors();
+        }
+        onOpenChange(next);
+    };
+
+    const simpan = () => {
+        form.transform((d) => ({ ...d, berlaku_mulai: d.berlaku_mulai || null }));
+        form.post(route('pengaturan.pemetaan.store'), {
+            preserveScroll: true,
+            onSuccess: () => {
+                form.reset();
+                form.clearErrors();
+                onOpenChange(false);
+            },
+        });
+    };
+
     return (
-        <form
-            className="grid gap-3 border-t border-line pt-4"
-            onSubmit={(e) => {
-                e.preventDefault();
-                form.transform((d) => ({ ...d, berlaku_mulai: d.berlaku_mulai || null }));
-                form.post(route('pengaturan.pemetaan.store'), {
-                    preserveScroll: true,
-                    onSuccess: () => form.reset(),
-                });
-            }}
+        <FormDialog
+            open={open}
+            onOpenChange={tutup}
+            chip={{ label: 'SUPER ADMIN · ALIAS CADANGAN', tone: 'info' }}
+            title="Tambah Alias Login ACMT Cadangan"
+            description="Hanya digunakan jika biller memakai akun ACMT tambahan atau pengganti sementara yang belum terdaftar. 25 login utama biller sudah otomatis terpetakan."
+            submitLabel="Simpan Alias"
+            processing={form.processing}
+            submitDisabled={!form.data.login_acmt.trim() || !form.data.biller_id}
+            onSubmit={simpan}
         >
-            <div>
-                <h3 className="text-xs font-bold text-ink">Tambah Alias Login ACMT Manual</h3>
-                <p className="mt-0.5 text-[11px] text-muted-ink">Daftarkan akun ACMT tambahan atau pengganti sementara untuk salah satu biller aktif.</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[1fr_1.4fr_180px_auto] lg:items-end">
-                <FormField id="alias_login_acmt" label="Login ACMT Baru" required error={form.errors.login_acmt}>
-                    <Input
-                        id="alias_login_acmt"
-                        className="font-mono"
-                        autoCapitalize="none"
-                        placeholder="Contoh: 18111.nama_baru"
-                        value={form.data.login_acmt}
-                        onChange={(e) => form.setData('login_acmt', e.target.value)}
-                    />
-                </FormField>
-                <FormField id="alias_biller_id" label="Master Biller" required error={form.errors.biller_id}>
-                    <NativeSelect
-                        id="alias_biller_id"
-                        className="[&>select]:h-[37px] [&>select]:bg-canvas"
-                        value={form.data.biller_id}
-                        onChange={(e) => form.setData('biller_id', e.target.value)}
-                    >
-                        <option value="">Pilih Biller…</option>
-                        {billerOptions.map((b) => (
-                            <option key={b.value} value={b.value}>
-                                {b.label}
-                            </option>
-                        ))}
-                    </NativeSelect>
-                </FormField>
-                <FormField id="alias_berlaku_mulai" label="Berlaku Mulai (Opsional)" error={form.errors.berlaku_mulai}>
-                    <Input id="alias_berlaku_mulai" type="date" value={form.data.berlaku_mulai} onChange={(e) => form.setData('berlaku_mulai', e.target.value)} />
-                </FormField>
-                <Button type="submit" variant="success" className="h-[37px]" disabled={!form.data.login_acmt.trim() || !form.data.biller_id || form.processing}>
-                    {form.processing && <LoaderCircle className="animate-spin" />}
-                    Simpan Alias
-                </Button>
-            </div>
-        </form>
+            <FormField id="alias_login_acmt" label="Login ACMT Baru" required error={form.errors.login_acmt}>
+                <Input
+                    id="alias_login_acmt"
+                    className="font-mono"
+                    autoCapitalize="none"
+                    placeholder="Contoh: 18111.denni_cadangan"
+                    value={form.data.login_acmt}
+                    onChange={(e) => form.setData('login_acmt', e.target.value)}
+                />
+            </FormField>
+            <FormField id="alias_biller_id" label="Master Biller" required error={form.errors.biller_id}>
+                <NativeSelect
+                    id="alias_biller_id"
+                    className="[&>select]:h-[37px] [&>select]:bg-canvas"
+                    value={form.data.biller_id}
+                    onChange={(e) => form.setData('biller_id', e.target.value)}
+                >
+                    <option value="">Pilih Biller…</option>
+                    {billerOptions.map((b) => (
+                        <option key={b.value} value={b.value}>
+                            {b.label}
+                        </option>
+                    ))}
+                </NativeSelect>
+            </FormField>
+            <FormField id="alias_berlaku_mulai" label="Berlaku Mulai (Opsional)" error={form.errors.berlaku_mulai}>
+                <Input id="alias_berlaku_mulai" type="date" value={form.data.berlaku_mulai} onChange={(e) => form.setData('berlaku_mulai', e.target.value)} />
+            </FormField>
+        </FormDialog>
     );
 }
 
-/** 03.3 Pemetaan Petugas & Alias (Super Admin). */
+/** 03.3 Pemetaan Petugas (Super Admin). */
 export default function PemetaanAlias() {
     const { periode, periodeOptions, statistik, belum, verifikator, petaBiller, billerOptions, aliases } = usePage<Props>().props;
     const hapusAlias = useConfirmAction<Alias>();
     const [cari, setCari] = useState('');
+    const [bukaTambahAlias, setBukaTambahAlias] = useState(false);
     const q = cari.trim().toLowerCase();
     const petaTampil = q
         ? petaBiller.filter(
@@ -262,10 +282,10 @@ export default function PemetaanAlias() {
 
     return (
         <>
-            <Head title="Pemetaan Petugas & Alias" />
+            <Head title="Pemetaan Petugas" />
             <PageHeader
-                title="Pemetaan Petugas & Alias"
-                description="Hubungkan login ACMT ke Master Biller · Menyimpan atau menghapus alias otomatis menghitung ulang skor periode terbuka"
+                title="Pemetaan Petugas"
+                description="Pantau kecocokan login ACMT 25 biller pada periode berjalan · Alias cadangan otomatis menghitung ulang skor periode terbuka"
                 actions={
                     <>
                         <PeriodeSelect value={periode?.kode} options={periodeOptions} />
@@ -292,16 +312,40 @@ export default function PemetaanAlias() {
                     </div>
                 )}
 
-                <Kartu judul="Petakan Login ACMT & Tambah Alias" className={belum.length ? 'border-[1.5px] border-[#f59e0b]' : undefined}>
-                    <p className="text-xs leading-[15px] text-muted-ink">
-                        Setiap alias yang disimpan otomatis menautkan data Pascabayar, Baca Ulang, dan Prabayar pada periode terbuka, lalu menghitung ulang skor biller.
-                    </p>
-                    {belum.map((b) => (
-                        <BarisPetakan key={b.login} login={b} billerOptions={billerOptions} />
-                    ))}
-                    {belum.length === 0 && <p className="text-xs font-semibold text-success">✓ Semua login ACMT pada periode ini sudah terpetakan.</p>}
-                    <FormTambahAliasManual billerOptions={billerOptions} />
+                {belum.length > 0 && (
+                    <Kartu
+                        judul="Login ACMT Belum Terpetakan"
+                        subjudul="Setiap alias yang disimpan otomatis menautkan data Pascabayar, Baca Ulang, dan Prabayar pada periode terbuka, lalu menghitung ulang skor biller."
+                        className="border-[1.5px] border-[#f59e0b]"
+                    >
+                        {belum.map((b) => (
+                            <BarisPetakan key={b.login} login={b} billerOptions={billerOptions} />
+                        ))}
+                    </Kartu>
+                )}
+
+                <Kartu
+                    judul="Pemantauan Pemetaan Master Biller"
+                    subjudul={`Ringkasan kecocokan kode petugas, login utama, dan alias dengan data committed BLTH ${periode?.kode ?? '–'}.`}
+                    aksi={
+                        <>
+                            <SearchInput className="w-full sm:w-64" value={cari} onChange={setCari} placeholder="Cari nama, kode, atau login…" />
+                            <StatusChip label={`${formatNumber(petaTampil.length)} Biller`} tone="info" />
+                            <Button variant="secondary" size="sm" onClick={() => setBukaTambahAlias(true)}>
+                                <Plus />
+                                Tambah Alias
+                            </Button>
+                        </>
+                    }
+                >
+                    <DataTable columns={kolomBiller} data={petaTampil} getRowId={(b) => String(b.id)} empty="Tidak ada biller yang cocok." minLebar={780} />
                 </Kartu>
+
+                {aliases.length > 0 && (
+                    <Kartu judul="Alias Login ACMT Aktif" subjudul="Akun ACMT tambahan/pengganti yang ditautkan ke salah satu biller.">
+                        <DataTable columns={kolomAlias} data={aliases} getRowId={(a) => String(a.id)} minLebar={720} />
+                    </Kartu>
+                )}
 
                 {verifikator.length > 0 && (
                     <Kartu
@@ -311,24 +355,9 @@ export default function PemetaanAlias() {
                         <DataTable columns={kolomVerifikator} data={verifikator} getRowId={(v) => v.login} minLebar={640} />
                     </Kartu>
                 )}
-
-                <Kartu judul="Riwayat Alias Login ACMT Aktif">
-                    <DataTable columns={kolomAlias} data={aliases} getRowId={(a) => String(a.id)} empty="Belum ada alias login ACMT yang tersimpan." minLebar={720} />
-                </Kartu>
-
-                <Kartu
-                    judul="Daftar Pemetaan Master Biller"
-                    subjudul={`Ringkasan kecocokan kode petugas, login utama, dan alias dengan data committed BLTH ${periode?.kode ?? '–'}.`}
-                    aksi={
-                        <>
-                            <SearchInput className="w-full sm:w-64" value={cari} onChange={setCari} placeholder="Cari nama, kode, atau login…" />
-                            <StatusChip label={`${formatNumber(petaTampil.length)} Biller`} tone="info" />
-                        </>
-                    }
-                >
-                    <DataTable columns={kolomBiller} data={petaTampil} getRowId={(b) => String(b.id)} empty="Tidak ada biller yang cocok." minLebar={780} />
-                </Kartu>
             </div>
+
+            <DialogTambahAlias open={bukaTambahAlias} onOpenChange={setBukaTambahAlias} billerOptions={billerOptions} />
 
             <ConfirmDialog
                 open={hapusAlias.open}

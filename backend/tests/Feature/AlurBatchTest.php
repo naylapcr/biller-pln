@@ -155,6 +155,11 @@ test('berkas tanpa sheet yang dikenali gagal dengan HEADER_MISMATCH', function (
 
     expect($batch->status)->toBe(StatusBatch::Gagal)
         ->and($batch->issues()->where('kode', 'HEADER_MISMATCH')->exists())->toBeTrue();
+
+    $this->actingAs($this->admin)->get('/unggah')
+        ->assertOk()
+        ->assertInertia(fn (\Inertia\Testing\AssertableInertia $p) => $p
+            ->where('batches.data.0.modul_label', 'Tidak dikenali'));
 });
 
 test('berkas selain xlsx dan csv ditolak', function () {

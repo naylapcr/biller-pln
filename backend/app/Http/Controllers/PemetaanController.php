@@ -64,11 +64,24 @@ class PemetaanController extends Controller
     {
         $request->merge(['login_acmt' => strtolower(trim((string) $request->input('login_acmt')))]);
         $data = $request->validate([
-            'login_acmt' => ['required', 'string', 'max:60',
-                Rule::unique('biller_aliases', 'login_acmt'), Rule::unique('billers', 'login_acmt')],
+            'login_acmt' => ['required', 'string', 'max:60', function (string $attribute, mixed $value, \Closure $fail): void {
+                $login = (string) $value;
+                $utama = Biller::query()->whereRaw('LOWER(login_acmt) = ?', [$login])->first(['nama', 'kode_petugas_acmt']);
+                if ($utama) {
+                    $fail("Login {$login} sudah menjadi login utama milik {$utama->nama} ({$utama->kode_petugas_acmt}).");
+
+                    return;
+                }
+
+                $alias = BillerAlias::query()->with('biller:id,nama,kode_petugas_acmt')->whereRaw('LOWER(login_acmt) = ?', [$login])->first();
+                if ($alias) {
+                    $ket = $alias->biller ? "{$alias->biller->nama} ({$alias->biller->kode_petugas_acmt})" : 'biller lain';
+                    $fail("Login {$login} sudah terdaftar sebagai alias milik {$ket}.");
+                }
+            }],
             'biller_id' => ['required', 'integer', Rule::exists('billers', 'id')],
             'berlaku_mulai' => ['nullable', 'date'],
-        ], ['login_acmt.unique' => 'Login ini sudah terpetakan.']);
+        ]);
 
         $alias = $this->pemetaan->tambahAlias(Biller::findOrFail($data['biller_id']), $data['login_acmt'], $data['berlaku_mulai'] ?? null, $request->user());
 

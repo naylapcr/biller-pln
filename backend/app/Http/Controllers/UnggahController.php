@@ -360,7 +360,7 @@ class UnggahController extends Controller
             'unggahan_id' => $b->unggahan_id,
             'periode' => $b->period?->kode,
             'modul' => $b->modul?->value,
-            'modul_label' => $b->modul?->label() ?? 'Mendeteksi sheet…',
+            'modul_label' => $b->modul?->label() ?? ($b->status === StatusBatch::Diproses ? 'Mendeteksi sheet…' : 'Tidak dikenali'),
             'sheet' => $b->sheet,
             'file_name' => $b->file_name,
             'status' => $b->status->value,
