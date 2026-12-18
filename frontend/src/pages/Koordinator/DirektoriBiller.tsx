@@ -1,5 +1,4 @@
 import { Head, Link, router, usePage } from '@inertiajs/react';
-import { ChevronRight } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 
 import DrawerProfilBiller, { type DetailBiller } from '@/components/koordinator/DrawerProfilBiller';
@@ -73,36 +72,14 @@ export default function DirektoriBiller() {
         { header: 'BONUS J', cell: ({ row }) => (row.original.bonus_hari_j === null ? '–' : `+${formatNumber(row.original.bonus_hari_j, 1)}`) },
         { header: 'SKOR', cell: ({ row }) => <span className={cn('font-bold', warnaSkor(row.original.kategori))}>{formatNumber(row.original.final_score, 1)}</span> },
         { header: 'KATEGORI', cell: ({ row }) => <StatusChip {...metaKategori(row.original.kategori)} /> },
-        {
-            id: 'detail',
-            header: 'DETAIL',
-            meta: { className: dipilih === null ? 'w-24 text-right' : 'w-12 text-right' },
-            // Penanda bahwa baris bisa dibuka; klik di mana pun pada baris juga membuka profil.
-            // Saat panel profil terbuka, tombol diringkas jadi ikon agar tabel tidak bergeser ke samping.
-            cell: ({ row: { original: b } }) => (
-                <Button
-                    variant={b.id === dipilih ? 'default' : 'secondary'}
-                    size={dipilih === null ? 'sm' : 'icon-sm'}
-                    aria-label={`Lihat detail ${b.nama}`}
-                    aria-pressed={b.id === dipilih}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        setDipilih(b.id);
-                    }}
-                >
-                    {dipilih === null && 'Lihat'}
-                    <ChevronRight />
-                </Button>
-            ),
-        },
     ];
 
     return (
         <>
             <Head title="Direktori Biller" />
             <PageHeader
-                title="Direktori Biller"
-                description="Peringkat seluruh biller pada periode ini · Tekan Lihat untuk membuka rincian nilai dan kesalahan biller"
+                title={`Direktori ${billers.length || 25} Biller & Drawer Profil`}
+                description="Daftar peringkat seluruh biller · Klik baris biller untuk meninjau rincian modul & kesalahan"
                 actions={
                     <>
                         <PeriodeSelect value={periode?.kode} options={periodeOptions} params={{ cari: filters.cari }} />

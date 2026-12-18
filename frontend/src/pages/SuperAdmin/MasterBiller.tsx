@@ -35,7 +35,7 @@ interface Biller {
 
 type Props = PageProps<{ billers: Biller[]; filters: { q?: string }; statistik: { biller: number; aktif: number; alias: number; belum: number } }>;
 
-/** 03.2 Master Biller. */
+/** 03.2 Master 25 Biller. */
 export default function MasterBiller() {
     const { billers, filters, statistik } = usePage<Props>().props;
     const f = useFilters({ q: filters.q ?? '' });
@@ -82,7 +82,7 @@ export default function MasterBiller() {
 
     return (
         <>
-            <Head title="Master Biller" />
+            <Head title="Master 25 Biller" />
             <PageHeader
                 title={`Master Data ${statistik.biller} Biller (billers)`}
                 description="Kelola NIP, wilayah tugas, kode petugas ACMT, user ACMT utama, dan daftar alias"

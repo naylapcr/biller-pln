@@ -14,15 +14,15 @@ export default function DialogRollback({ batch, processing, onClose, onConfirm }
         <ConfirmDialog
             open={batch !== null}
             onOpenChange={(v) => !v && onClose()}
-            chip={{ label: 'BATALKAN COMMIT BATCH · PERIODE TERBUKA', tone: 'waiting' }}
+            chip={{ label: 'ROLLBACK BATCH · PERIODE TERBUKA', tone: 'waiting' }}
             garis="kuning"
-            title={batch ? `Batalkan commit ${batch.nomor} (${batch.modul_label})?` : ''}
+            title={batch ? `Rollback ${batch.nomor} (${batch.modul_label})?` : ''}
             description={
                 batch
-                    ? `Seluruh ${formatNumber(batch.baris ?? 0)} baris batch ini dikeluarkan dari skor, tetapi TIDAK dihapus: batch kembali berstatus Siap Commit dan bisa di-commit ulang dari halaman ini. Batch sebelumnya dipulihkan bila ada. Untuk sebagian saja, pakai tombol Batalkan per baris.`
+                    ? `${formatNumber(batch.baris ?? 0)} baris dari batch ini dihapus dari tabel final; batch sebelumnya dipulihkan bila ada. Skor seluruh biller dihitung ulang otomatis.`
                     : ''
             }
-            confirmLabel="Ya, Batalkan Commit"
+            confirmLabel="Ya, Rollback & Hitung Ulang"
             tone="destructive"
             processing={processing}
             onConfirm={onConfirm}

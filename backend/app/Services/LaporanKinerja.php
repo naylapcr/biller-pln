@@ -88,6 +88,8 @@ class LaporanKinerja
 
         return [
             'akun_aktif' => collect(Role::cases())->mapWithKeys(fn (Role $r) => [$r->value => (int) ($akun[$r->value] ?? 0)]),
+            'akun_terkunci' => User::query()->whereNotNull('terkunci_at')->count(),
+            'wajib_ganti_sandi' => User::query()->where('is_active', true)->where('wajib_ganti_sandi', true)->count(),
             'absensi_hari_ini' => $this->absensiHariIni([Role::Biller, Role::Admin]),
             'belum_terpetakan' => $belum->count(),
             'belum_baris' => (int) $belum->sum('baris'),

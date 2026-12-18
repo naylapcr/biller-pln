@@ -1,6 +1,5 @@
 import DonutChart from '@/components/ui/DonutChart';
 import StatusChip from '@/components/ui/StatusChip';
-import { formatNumber } from '@/lib/format';
 
 export interface SyaratTutup {
     kunci: string;
@@ -8,28 +7,20 @@ export interface SyaratTutup {
     lolos: boolean;
     blokir: boolean;
     pesan: string | null;
-    /** Angka di kartu Kesiapan Tutup Periode: jumlah masalah, batch, atau login terpetakan. */
-    jumlah?: number;
-    /** Penyebut untuk login terpetakan (terpetakan/total). */
-    total?: number | null;
 }
 
 export const bisaDitutup = (syarat: SyaratTutup[]) => syarat.every((s) => s.lolos || !s.blokir);
 
 export const persenSiap = (syarat: SyaratTutup[]) => (syarat.length ? Math.round((syarat.filter((s) => s.lolos).length / syarat.length) * 100) : 0);
 
-/** Label pendek dan satuan angka tiap prasyarat. */
-const RINGKAS: Record<string, { label: string; satuan: string }> = {
-    parameter: { label: 'Masalah Parameter', satuan: 'masalah' },
-    batch: { label: 'Batch Menunggu', satuan: 'batch' },
-    data: { label: 'Batch Committed', satuan: 'batch' },
-    pemetaan: { label: 'Login ACMT Terpetakan', satuan: 'login' },
+const RINGKAS: Record<string, { label: string; ya: string; tidak: string }> = {
+    parameter: { label: 'Bonus J & Ambang', ya: 'Lengkap ✓', tidak: 'Belum valid' },
+    batch: { label: 'Batch Menunggu', ya: 'Tidak ada ✓', tidak: 'Ada' },
+    data: { label: 'Data Committed', ya: 'Ada ✓', tidak: 'Belum ada' },
+    pemetaan: { label: 'Alias ACMT', ya: 'Lengkap ✓', tidak: 'Pending' },
 };
 
-const angka = (s: SyaratTutup, satuan: string) =>
-    s.jumlah === undefined ? (s.lolos ? '✓' : '–') : `${formatNumber(s.jumlah)}${s.total != null ? `/${formatNumber(s.total)}` : ''} ${satuan}`;
-
-/** Donut kesiapan tutup periode (03.0): persen prasyarat yang terpenuhi, tiap baris berupa angka. */
+/** Donut kesiapan tutup periode (03.0): persen prasyarat yang terpenuhi. */
 export default function KartuKesiapanTutup({ syarat }: { syarat: SyaratTutup[] }) {
     return (
         <DonutChart
@@ -39,13 +30,13 @@ export default function KartuKesiapanTutup({ syarat }: { syarat: SyaratTutup[] }
             keterangan="Prasyarat"
             warnaTunggal="stroke-pln-blue"
             data={syarat.map((s) => {
-                const r = RINGKAS[s.kunci] ?? { label: s.label, satuan: '' };
+                const r = RINGKAS[s.kunci] ?? { label: s.label, ya: 'Ya ✓', tidak: 'Belum' };
                 return {
                     label: r.label,
                     nilai: s.lolos ? 1 : 0,
                     warna: 'stroke-pln-blue',
                     titik: s.lolos ? 'bg-success-line' : s.blokir ? 'bg-[#ef4444]' : 'bg-[#f59e0b]',
-                    teks: angka(s, r.satuan),
+                    teks: s.lolos ? r.ya : s.kunci === 'pemetaan' ? `${s.pesan?.match(/\d+/)?.[0] ?? ''} Pending` : r.tidak,
                 };
             })}
         />

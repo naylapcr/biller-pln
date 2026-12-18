@@ -258,13 +258,8 @@ export default function Profil() {
                                     </li>
                                 ))}
                             </ul>
-                            <div
-                                className={cn(
-                                    'rounded-10 border px-3 py-2.5 text-[10px] leading-[15px] text-slate-ink',
-                                    profil.role === 'super_admin' ? 'border-pln-yellow-line bg-pln-yellow-row' : 'border-sky-side bg-sky-row',
-                                )}
-                            >
-                                <p className={cn('text-[9px] font-bold', profil.role === 'super_admin' ? 'text-pln-yellow-ink' : 'text-sky-ink')}>KEBIJAKAN KEAMANAN & SESI</p>
+                            <div className="rounded-10 border border-sky-side bg-sky-row px-3 py-2.5 text-[10px] leading-[15px] text-slate-ink">
+                                <p className="text-[9px] font-bold text-sky-ink">KEBIJAKAN KEAMANAN & SESI</p>
                                 <ul className="mt-0.5 list-inside list-disc">
                                     <li>Perubahan kata sandi langsung tercatat pada Audit Trail sistem.</li>
                                     <li>Akun terkunci setelah 5 kali gagal masuk; hanya Super Admin yang bisa membukanya.</li>

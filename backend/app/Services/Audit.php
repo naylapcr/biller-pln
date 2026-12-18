@@ -16,8 +16,6 @@ class Audit
     public const UPDATE_RULE = 'UPDATE_RULE';
     public const COMMIT_BATCH = 'COMMIT_BATCH';
     public const ROLLBACK_BATCH = 'ROLLBACK_BATCH';
-    public const CANCEL_ROW = 'CANCEL_ROW';
-    public const RECOMMIT_ROW = 'RECOMMIT_ROW';
     public const ADD_ALIAS = 'ADD_ALIAS';
     public const CORRECT_ATT = 'CORRECT_ATT';
     public const CREATE_USER = 'CREATE_USER';
