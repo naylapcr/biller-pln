@@ -184,6 +184,9 @@ class LayananAbsensi
         Audit::catat(Audit::ATTEND, $absen, null, [
             'tanggal' => $absen->tanggal->toDateString(), 'status' => $status->value, 'terlambat_menit' => $terlambat,
         ], $user->id);
+        if ($user->biller_id !== null) {
+            $this->hitungUlangSkor(self::hariIni());
+        }
 
         return $absen;
     }
@@ -215,6 +218,9 @@ class LayananAbsensi
             'pulang_ip' => request()->ip(),
         ])->save();
         Audit::catat(Audit::ATTEND, $absen, null, ['tanggal' => $absen->tanggal->toDateString(), 'pulang' => $sekarang->format('H:i'), 'pulang_cepat_menit' => $cepat], $user->id);
+        if ($user->biller_id !== null) {
+            $this->hitungUlangSkor(self::hariIni());
+        }
 
         return $absen;
     }

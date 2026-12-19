@@ -4,6 +4,7 @@ use App\Http\Controllers\AbsensiController;
 use App\Http\Controllers\AbsensiFotoController;
 use App\Http\Controllers\AbsensiSayaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
+use App\Http\Controllers\CronController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DirektoriBillerController;
 use App\Http\Controllers\LaporanController;
@@ -18,6 +19,12 @@ use Illuminate\Support\Facades\Route;
  * Rute per peran mengikuti desain (PRD 10.1–10.2). Super Admin tidak membuka halaman
  * operasional Koordinator: /biller, /unggah, /pemetaan, /absensi, dan /laporan membalas 403.
  */
+
+// Dipanggil Vercel Cron (lihat vercel.json), dikunci dengan CRON_SECRET; bukan halaman untuk pengguna.
+Route::middleware('throttle:10,1')->prefix('cron')->name('cron.')->group(function () {
+    Route::get('/catat-alpa', [CronController::class, 'catatAlpa'])->name('catat-alpa');
+    Route::get('/bersihkan-staging', [CronController::class, 'bersihkanStaging'])->name('bersihkan-staging');
+});
 
 Route::middleware('guest')->group(function () {
     Route::get('/login', [AuthenticatedSessionController::class, 'create'])->name('login');
@@ -63,6 +70,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/unggah/{batch}/berkas', [UnggahController::class, 'berkas'])->whereUuid('batch')->name('unggah.berkas');
         Route::post('/unggah/{batch}/commit', [UnggahController::class, 'commit'])->whereUuid('batch')->name('unggah.commit');
         Route::post('/unggah/{batch}/rollback', [UnggahController::class, 'rollback'])->whereUuid('batch')->name('unggah.rollback');
+        Route::post('/unggah/{batch}/baris/{baris}/batal', [UnggahController::class, 'batalkanBaris'])->whereUuid('batch')->whereNumber('baris')->name('unggah.baris.batal');
+        Route::post('/unggah/{batch}/baris-batal/{kunci}/commit', [UnggahController::class, 'commitUlangBaris'])->whereUuid('batch')->whereUuid('kunci')->name('unggah.baris.commit');
         Route::delete('/unggah/{batch}', [UnggahController::class, 'destroy'])->whereUuid('batch')->name('unggah.destroy');
 
         Route::get('/pemetaan', [PemetaanController::class, 'index'])->name('pemetaan.index');

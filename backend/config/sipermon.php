@@ -19,11 +19,22 @@ return [
     // Pengembangan tanpa Supabase: 'unggahan' (folder lokal storage/app/private/unggahan).
     'disk_unggahan' => env('SIPERMON_UPLOAD_DISK', 'unggahan'),
 
+    /*
+     * Hosting di balik proxy (Vercel, Cloudflare, Nginx): alamat proxy yang dipercaya untuk header
+     * X-Forwarded-*, agar Laravel tahu situs memakai HTTPS dan IP absensi tercatat dari pengguna asli.
+     * Kosong = tidak ada proxy (pengembangan lokal); '*' = semua (hanya bila server tidak bisa diakses langsung).
+     */
+    'proksi_tepercaya' => env('TRUSTED_PROXIES'),
+
+    // Kunci rahasia untuk rute /cron/* yang dipanggil Vercel Cron (header Authorization: Bearer <CRON_SECRET>).
+    'cron_secret' => env('CRON_SECRET'),
+
     // Unduhan berkas asli lewat URL bertanda tangan berumur sekian menit.
     'umur_url_unduhan_menit' => 5,
 
     // Ukuran berkas maksimal (KB) sesuai desain Portal Unggah, dan baris per potongan saat membaca berkas.
-    'maks_berkas_kb' => 25 * 1024,
+    // Di Vercel satu permintaan dibatasi ±4,5 MB, jadi di sana diisi SIPERMON_MAKS_BERKAS_KB=4096.
+    'maks_berkas_kb' => (int) env('SIPERMON_MAKS_BERKAS_KB', 25 * 1024),
     'baris_per_potongan' => 3000,
 
     // Staging dihapus setelah commit atau setelah berumur sekian hari.
@@ -37,7 +48,7 @@ return [
     'absensi' => [
         'hari_kerja' => [1, 2, 3, 4, 5, 6], // ISO: 1 = Senin … 7 = Minggu
         'hari_libur' => [],                  // tanggal libur, contoh ["2026-12-25"]
-        'foto_maks_kb' => 5 * 1024,          // lampiran izin/sakit wajib (jpg, png, webp, pdf)
+        'foto_maks_kb' => (int) env('SIPERMON_MAKS_LAMPIRAN_KB', 5 * 1024), // lampiran izin/sakit wajib (jpg, png, webp, pdf)
         'akurasi_maks_m' => 150,             // GPS lebih kabur dari ini ditolak saat absen masuk/pulang
         'foto_profil_maks_kb' => 1024,       // foto profil sudah diperkecil di browser (±256 px)
     ],

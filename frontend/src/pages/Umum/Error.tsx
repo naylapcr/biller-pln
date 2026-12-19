@@ -13,7 +13,9 @@ const PESAN: Record<number, { title: string; description: string }> = {
 };
 
 export default function ErrorPage({ status, message }: { status: number; message?: string | null }) {
-    const { auth } = usePage<SharedProps>().props;
+    // Galat 500 bisa terjadi sebelum props bersama (auth) dibagikan, jadi auth boleh kosong.
+    const { auth } = usePage<Partial<SharedProps>>().props;
+    const masuk = Boolean(auth?.user);
     const pesan = PESAN[status] ?? PESAN[500];
 
     return (
@@ -26,7 +28,7 @@ export default function ErrorPage({ status, message }: { status: number; message
                     <h1 className="mt-1 text-page-title text-ink">{pesan.title}</h1>
                     <p className="mt-2 text-[13px] text-muted-ink">{message || pesan.description}</p>
                     <Button asChild className="mt-6">
-                        <Link href={auth.user ? route('home') : route('login')}>{auth.user ? 'Kembali ke beranda' : 'Ke halaman masuk'}</Link>
+                        <Link href={masuk ? route('home') : route('login')}>{masuk ? 'Kembali ke beranda' : 'Ke halaman masuk'}</Link>
                     </Button>
                 </div>
             </div>

@@ -15,9 +15,11 @@ use App\Models\UploadRowIssue;
 use App\Services\Audit;
 use App\Services\PemetaanPetugas;
 use App\Services\PengelolaBatch;
+use App\Services\PenulisFakta;
 use App\Support\UnduhCsv;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
@@ -75,7 +77,7 @@ class UnggahController extends Controller
             'modul' => ['nullable', Rule::enum(Modul::class)->only(Modul::tersediaSemua())],
         ], [
             'file.extensions' => 'Berkas harus .xlsx atau .csv.',
-            'file.max' => 'Ukuran berkas maksimal 25 MB.',
+            'file.max' => 'Ukuran berkas maksimal '.round((int) config('sipermon.maks_berkas_kb') / 1024, 1).' MB.',
         ]);
 
         try {
@@ -146,7 +148,17 @@ class UnggahController extends Controller
                 'biller' => $namaBiller[$petugas->billerId($r->data['petugas_login'] ?? null) ?? 0] ?? null,
                 'issues' => ($issuePerBaris->get($r->row_number) ?? collect())->map(fn ($i) => ['kode' => $i->kode, 'tingkat' => $i->tingkat->value])->values(),
             ]),
-            'filters' => (object) $request->only(['tingkat']),
+            'fakta' => $this->faktaBatch($request, $batch),
+            // Baris yang dibatalkan satu per satu: tidak ikut skor, bisa di-commit ulang.
+            'dibatalkan' => collect($batch->ringkasan['dibatalkan'] ?? [])->map(fn (array $e) => [
+                'kunci' => $e['kunci'],
+                'data' => array_diff_key($e['data'], array_flip(['raw', 'batch_id', 'period_id', 'created_at', 'updated_at'])),
+                'biller' => ($id = $e['data']['biller_id'] ?? null) ? ($namaBiller[$id] ?? null) : null,
+                'alasan' => $e['alasan'],
+                'oleh' => $e['oleh'],
+                'waktu' => $e['waktu'],
+            ])->values(),
+            'filters' => (object) $request->only(['tingkat', 'cari']),
         ]);
     }
 
@@ -259,10 +271,72 @@ class UnggahController extends Controller
         return $this->jalankan($request, function () use ($batch, $request) {
             $pulih = $this->pengelola->rollback($batch, $request->user());
 
-            return $pulih
-                ? "Batch di-rollback. Data dari berkas {$pulih->file_name} dipulihkan."
-                : 'Batch di-rollback. Modul ini kini tanpa data untuk periode tersebut.';
+            $status = $batch->refresh()->status;
+            $kembali = $status === StatusBatch::SiapCommit
+                ? 'Commit dibatalkan; data tidak dihapus dan batch kembali ke Siap Commit, jadi bisa di-commit ulang.'
+                : "Commit dibatalkan; batch kini berstatus {$status->label()}.";
+
+            return $pulih ? "{$kembali} Data dari berkas {$pulih->file_name} dipulihkan." : $kembali;
         });
+    }
+
+    /** Batalkan satu baris data batch committed (tidak dihapus, bisa di-commit ulang), dengan alasan wajib. */
+    public function batalkanBaris(Request $request, UploadBatch $batch, int $baris): RedirectResponse
+    {
+        $data = $request->validate(['alasan' => ['required', 'string', 'min:5', 'max:300']], [
+            'alasan.required' => 'Alasan pembatalan wajib diisi.',
+            'alasan.min' => 'Alasan pembatalan minimal 5 karakter.',
+        ]);
+
+        return $this->jalankan($request, function () use ($batch, $baris, $data, $request) {
+            $isi = $this->pengelola->batalkanBaris($batch, $baris, $data['alasan'], $request->user());
+
+            return "Baris {$this->labelBaris($isi)} dibatalkan dan tidak ikut skor. Baris masih tersimpan dan bisa di-commit ulang.";
+        });
+    }
+
+    /** Commit ulang satu baris yang sebelumnya dibatalkan. */
+    public function commitUlangBaris(Request $request, UploadBatch $batch, string $kunci): RedirectResponse
+    {
+        return $this->jalankan($request, function () use ($batch, $kunci, $request) {
+            $isi = $this->pengelola->commitUlangBaris($batch, $kunci, $request->user());
+
+            return "Baris {$this->labelBaris($isi)} di-commit ulang dan kembali ikut skor.";
+        });
+    }
+
+    /** @param  array<string, mixed>  $isi */
+    private function labelBaris(array $isi): string
+    {
+        return isset($isi['idpel']) ? "IDPEL {$isi['idpel']}" : trim(($isi['petugas_login'] ?? '').' · Hari '.($isi['hari_baca'] ?? '–'));
+    }
+
+    /**
+     * Baris data batch committed di tabel final (10 per halaman), untuk rollback per baris.
+     *
+     * @return \Illuminate\Contracts\Pagination\LengthAwarePaginator|null
+     */
+    private function faktaBatch(Request $request, UploadBatch $batch): mixed
+    {
+        $tabel = PenulisFakta::tabel($batch->modul);
+        if (! $tabel || $batch->status !== StatusBatch::Committed) {
+            return null;
+        }
+        $q = strtolower(trim($request->string('cari')->toString()));
+        $namaBiller = Biller::query()->pluck('nama', 'id');
+
+        return DB::table($tabel)->where('batch_id', $batch->id)
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->whereRaw('LOWER(petugas_login) LIKE ?', ["%{$q}%"])
+                ->when($tabel !== 'reading_logs', fn ($y) => $y->orWhere('idpel', 'like', "%{$q}%"))
+                ->when($tabel !== 'prepaid_inspections', fn ($y) => $y->orWhereRaw('LOWER(kode_rbm) LIKE ?', ["%{$q}%"]))))
+            ->orderBy('id')
+            ->paginate(10, ['*'], 'halaman_data')
+            ->withQueryString()
+            ->through(fn ($r) => [
+                'id' => $r->id,
+                'data' => array_diff_key((array) $r, array_flip(['raw', 'batch_id', 'period_id', 'created_at', 'updated_at'])),
+                'biller' => $r->biller_id ? ($namaBiller[$r->biller_id] ?? null) : null,
+            ]);
     }
 
     private function jalankan(Request $request, callable $aksi): RedirectResponse
@@ -286,7 +360,7 @@ class UnggahController extends Controller
             'unggahan_id' => $b->unggahan_id,
             'periode' => $b->period?->kode,
             'modul' => $b->modul?->value,
-            'modul_label' => $b->modul?->label() ?? 'Mendeteksi sheet…',
+            'modul_label' => $b->modul?->label() ?? ($b->status === StatusBatch::Diproses ? 'Mendeteksi sheet…' : 'Tidak dikenali'),
             'sheet' => $b->sheet,
             'file_name' => $b->file_name,
             'status' => $b->status->value,

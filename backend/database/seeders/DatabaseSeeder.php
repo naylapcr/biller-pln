@@ -45,7 +45,7 @@ class DatabaseSeeder extends Seeder
         $sandi = Hash::make('password');
 
         $super = User::updateOrCreate(['username_nip' => 'superadmin'], [
-            'nama' => 'Super Admin SIPERMON', 'password' => $sandi, 'wajib_ganti_sandi' => true, 'role' => Role::SuperAdmin, 'is_active' => true,
+            'nama' => 'Super Admin', 'password' => $sandi, 'wajib_ganti_sandi' => true, 'role' => Role::SuperAdmin, 'is_active' => true,
         ]);
         $koordinator = User::updateOrCreate(['username_nip' => 'koordinator'], [
             'nama' => 'Koordinator Admin ULP Kota Barat', 'password' => $sandi, 'wajib_ganti_sandi' => true, 'role' => Role::Admin, 'is_active' => true,

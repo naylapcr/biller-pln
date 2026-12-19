@@ -73,7 +73,7 @@ export const NAV_SUPER_ADMIN: NavGroup[] = [
         items: [
             { id: 'dashboard', label: 'Dashboard Sistem', route: 'dashboard', icon: LayoutGrid },
             { id: 'akun', label: 'Manajemen Akun', route: 'pengaturan.users.index', icon: UserPlus },
-            { id: 'billers', label: 'Master 25 Biller', route: 'pengaturan.billers.index', icon: Users },
+            { id: 'billers', label: 'Master Biller', route: 'pengaturan.billers.index', icon: Users },
             { id: 'pemetaan', label: 'Pemetaan Petugas', route: 'pengaturan.pemetaan.index', icon: ArrowRightLeft },
             { id: 'periode', label: 'Periode & Parameter', route: 'pengaturan.periode.index', icon: Settings },
             { id: 'koreksi', label: 'Koreksi Absensi', route: 'pengaturan.koreksi-absensi.index', icon: SquarePen },

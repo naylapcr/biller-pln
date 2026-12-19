@@ -84,9 +84,9 @@
     </table>
 
     <p class="kaki">
-        Skor akhir = (1 − bobot kehadiran) × rata-rata nilai modul + bobot kehadiran × nilai kehadiran + bonus Hari J, maksimal 100.
-        Bonus Hari J = bobot × pelanggan Hari J terbaca ÷ jumlah pelanggan Hari J terbanyak di antara biller.
-        Nilai pascabayar = (40% realisasi + 30% eviden + 30% kecepatan) × (1 − rasio Baca Ulang) × (1 − rasio AP2T).
+        Skor akhir = min(100; (1 − bobot kehadiran) × rata-rata nilai modul + bobot kehadiran × nilai kehadiran + bonus Hari J).
+        Bonus Hari J = min(maks. {{ $fmt($aturan['bobot_bonus_j'] ?? 2, 1) }} poin; pelanggan Hari J terbaca ÷ total pelanggan biller × 100).
+        Nilai pascabayar = ({{ $fmt($aturan['w_realisasi'] ?? 40) }}% realisasi + {{ $fmt($aturan['w_eviden'] ?? 30) }}% eviden + {{ $fmt($aturan['w_kecepatan'] ?? 30) }}% kecepatan) × (1 − rasio Baca Ulang) × (1 − rasio AP2T).
         Dicetak {{ $dicetak->locale('id')->translatedFormat('j F Y H:i') }} WIB oleh {{ $oleh }}.
     </p>
 </body>

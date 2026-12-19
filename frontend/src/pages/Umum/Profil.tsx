@@ -9,6 +9,7 @@ import PasswordInput from '@/components/ui/PasswordInput';
 import StatusChip from '@/components/ui/StatusChip';
 import FotoProfil from '@/components/shared/FotoProfil';
 import Notice from '@/components/ui/Notice';
+import UserAvatar from '@/components/ui/UserAvatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { layoutByRole } from '@/layouts/MainLayout/layoutByRole';
@@ -130,7 +131,7 @@ export default function Profil() {
                 )}
                 <section className="flex flex-col gap-3.5 rounded-2xl border border-line bg-white p-[18px] shadow-kartu">
                     <div className="flex flex-wrap items-center gap-3.5">
-                        <FotoProfil nama={profil.nama} src={auth.user.foto_url} kelasAvatar={peran.avatar} />
+                        <UserAvatar name={profil.nama} src={auth.user.foto_url} size={56} className={auth.user.foto_url ? undefined : peran.avatar} />
                         <div className="min-w-0 flex-1 basis-60">
                             <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-lg leading-[23px] font-extrabold text-ink">{profil.nama}</p>
@@ -142,6 +143,7 @@ export default function Profil() {
                                 {b ? ` · Kode Petugas ACMT: ${b.kode_petugas} · Login ACMT: ${b.login_acmt}` : " · Unit: PLN ULP Kota Barat"}
                             </p>
                         </div>
+                        <FotoProfil src={auth.user.foto_url} />
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
                         <Kotak label="TERAKHIR LOGIN (LAST_LOGIN_AT)" nilai={sesi.last_login_at ? `${formatTanggal(sesi.last_login_at, 'd MMM yyyy · HH:mm')} WIB` : '–'} keterangan="Waktu server WIB tercatat" />
@@ -256,8 +258,13 @@ export default function Profil() {
                                     </li>
                                 ))}
                             </ul>
-                            <div className="rounded-10 border border-sky-side bg-sky-row px-3 py-2.5 text-[10px] leading-[15px] text-slate-ink">
-                                <p className="text-[9px] font-bold text-sky-ink">KEBIJAKAN KEAMANAN & SESI</p>
+                            <div
+                                className={cn(
+                                    'rounded-10 border px-3 py-2.5 text-[10px] leading-[15px] text-slate-ink',
+                                    profil.role === 'super_admin' ? 'border-pln-yellow-line bg-pln-yellow-row' : 'border-sky-side bg-sky-row',
+                                )}
+                            >
+                                <p className={cn('text-[9px] font-bold', profil.role === 'super_admin' ? 'text-pln-yellow-ink' : 'text-sky-ink')}>KEBIJAKAN KEAMANAN & SESI</p>
                                 <ul className="mt-0.5 list-inside list-disc">
                                     <li>Perubahan kata sandi langsung tercatat pada Audit Trail sistem.</li>
                                     <li>Akun terkunci setelah 5 kali gagal masuk; hanya Super Admin yang bisa membukanya.</li>

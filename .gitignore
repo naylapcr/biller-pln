@@ -32,3 +32,12 @@ Thumbs.db
 /frontend/node_modules
 /frontend/dist
 node_modules
+
+# ---- sisa struktur lama di folder akar (tidak ikut Git) ----
+/.env
+/.env.*
+/bootstrap
+/public
+/storage
+/tests
+/vendor

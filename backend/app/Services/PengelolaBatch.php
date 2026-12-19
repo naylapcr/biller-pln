@@ -47,7 +47,15 @@ class PengelolaBatch
         $id = (string) Str::uuid();
         $ekstensi = strtolower($berkas->getClientOriginalExtension() ?: 'xlsx');
         $path = "{$periode->kode}/".($modul?->value ?? 'otomatis')."/{$id}.{$ekstensi}";
-        Storage::disk($this->disk())->putFileAs(dirname($path), $berkas, basename($path));
+        // Disk S3 memakai 'throw' => false: gagal simpan hanya mengembalikan false, jadi wajib dicek.
+        if (Storage::disk($this->disk())->putFileAs(dirname($path), $berkas, basename($path)) === false) {
+            $alasan = $this->cobaSimpanLangsung($path, $berkas);
+            if ($alasan !== null) {
+                throw new KonflikBatch('Berkas gagal disimpan ke penyimpanan (Supabase Storage), jadi belum diproses. '
+                    ."Alasan dari penyimpanan: {$alasan}. "
+                    .'Periksa pengaturan penyimpanan di server, lalu unggah ulang.');
+            }
+        }
 
         $batch = UploadBatch::create([
             'id' => $id,
@@ -66,6 +74,53 @@ class PengelolaBatch
         ParseUploadJob::dispatch($batch->id);
 
         return $batch;
+    }
+
+    /**
+     * Ulangi simpan langsung lewat Flysystem agar galatnya terlihat (disk memakai 'throw' => false).
+     * Mengembalikan null bila percobaan ulang berhasil, atau alasan singkat dari penyimpanan bila gagal.
+     */
+    private function cobaSimpanLangsung(string $path, UploadedFile $berkas): ?string
+    {
+        // Tanpa kunci, AWS SDK malah mencari kredensial ke 169.254.169.254 dan galatnya menyesatkan.
+        $cfg = (array) config("filesystems.disks.{$this->disk()}");
+        if (($cfg['driver'] ?? null) === 's3') {
+            $kosong = array_keys(array_filter([
+                'SUPABASE_S3_KEY' => blank($cfg['key'] ?? null),
+                'SUPABASE_S3_SECRET' => blank($cfg['secret'] ?? null),
+                'SUPABASE_S3_REGION' => blank($cfg['region'] ?? null),
+                'AWS_BUCKET' => blank($cfg['bucket'] ?? null),
+                'AWS_ENDPOINT' => blank($cfg['endpoint'] ?? null),
+            ]));
+            if ($kosong) {
+                return 'variabel ini kosong di server: '.implode(', ', $kosong);
+            }
+        }
+
+        $aliran = null;
+        try {
+            $aliran = fopen($berkas->getRealPath(), 'rb');
+            Storage::disk($this->disk())->getDriver()->writeStream($path, $aliran);
+
+            return null;
+        } catch (Throwable $e) {
+            report($e);
+            // Cari galat AWS (kode + pesan, tanpa kunci rahasia) di rantai galat; bila tidak ada, pakai galat terdalam.
+            for ($g = $e; $g; $g = $g->getPrevious()) {
+                if (method_exists($g, 'getAwsErrorCode') && $g->getAwsErrorCode()) {
+                    $status = method_exists($g, 'getStatusCode') && $g->getStatusCode() ? " (HTTP {$g->getStatusCode()})" : '';
+
+                    return trim($g->getAwsErrorCode().$status.' '.(method_exists($g, 'getAwsErrorMessage') ? (string) $g->getAwsErrorMessage() : ''));
+                }
+                $e = $g;
+            }
+
+            return class_basename($e).': '.Str::limit($e->getMessage(), 220);
+        } finally {
+            if (is_resource($aliran)) {
+                fclose($aliran);
+            }
+        }
     }
 
     /** Langkah 3–4: parse setiap sheet yang dikenali ke staging dan validasi. Satu batch per modul. */
@@ -193,11 +248,12 @@ class PengelolaBatch
                     $lama->update(['status' => StatusBatch::Digantikan, 'superseded_by' => $batch->id]);
                 }
 
-                $jumlah = $this->penulis->tulis($batch, $this->dataStaging($batch));
+                // Baris yang pernah dibatalkan satu per satu tetap di luar tabel final saat commit ulang.
+                $jumlah = $this->penulis->tulis($batch, $this->tanpaBarisDibatalkan($batch, $this->dataStaging($batch)));
                 $batch->update([
                     'status' => StatusBatch::Committed,
                     'committed_at' => now(),
-                    'ringkasan' => ($batch->ringkasan ?? []) + ['baris_ditulis' => $jumlah],
+                    'ringkasan' => array_merge($batch->ringkasan ?? [], ['baris_ditulis' => $jumlah]),
                 ]);
                 $batch->stagingRows()->delete();
 
@@ -228,38 +284,52 @@ class PengelolaBatch
     }
 
     /**
-     * Hapus data batch yang sudah di-commit dan pulihkan batch yang digantikannya (bila ada)
-     * dengan mengurai ulang berkas aslinya. Hanya selama periode terbuka.
+     * Batalkan commit (rollback) tanpa menghapus data: data batch dikeluarkan dari tabel final, lalu batch
+     * kembali ke Siap Commit (berkas asli diurai ulang ke staging) sehingga bisa di-commit ulang dari web.
+     * Batch yang dulu digantikannya dipulihkan (bila ada). Hanya selama periode terbuka.
      */
     public function rollback(UploadBatch $batch, User $oleh): ?UploadBatch
     {
+        $mulai = microtime(true);
         $batch->loadMissing('period');
         $this->pastikanPeriodeTerbuka($batch);
         if ($batch->status !== StatusBatch::Committed) {
-            throw new KonflikBatch('Hanya batch yang sudah di-commit yang bisa di-rollback.');
+            throw new KonflikBatch('Hanya batch yang sudah di-commit yang bisa dibatalkan commit-nya.');
+        }
+        $ctx = KonteksParsing::untuk($batch->period->kode);
+
+        // Urai ulang berkas di luar transaksi (bisa memakan waktu): batch ini untuk staging, batch sebelumnya untuk dipulihkan.
+        try {
+            $hasilIni = $this->pengurai->urai(new PembacaBerkas($this->pathLokal($batch), (int) config('sipermon.baris_per_potongan')), $batch->sheet, $batch->modul, $ctx);
+        } catch (Throwable $e) {
+            report($e);
+            throw new KonflikBatch('Berkas asli batch ini tidak bisa dibaca ulang, jadi commit tidak dapat dibatalkan. Batalkan per baris saja.');
         }
 
         $sebelumnya = UploadBatch::query()
             ->where('superseded_by', $batch->id)
             ->where('status', StatusBatch::Digantikan->value)
             ->first();
-
-        // Urai ulang berkas batch sebelumnya di luar transaksi (bisa memakan waktu).
         $dataSebelumnya = null;
         if ($sebelumnya) {
-            $hasil = $this->pengurai->urai(
-                new PembacaBerkas($this->pathLokal($sebelumnya), (int) config('sipermon.baris_per_potongan')),
-                $sebelumnya->sheet,
-                $sebelumnya->modul,
-                KonteksParsing::untuk($batch->period->kode),
-            );
-            $dataSebelumnya = array_column($hasil->baris, 'data');
+            try {
+                $hasil = $this->pengurai->urai(
+                    new PembacaBerkas($this->pathLokal($sebelumnya), (int) config('sipermon.baris_per_potongan')),
+                    $sebelumnya->sheet,
+                    $sebelumnya->modul,
+                    $ctx,
+                );
+            } catch (Throwable $e) {
+                report($e);
+                throw new KonflikBatch('Berkas asli batch sebelumnya tidak bisa dibaca ulang, jadi commit tidak dapat dibatalkan. Batalkan per baris saja.');
+            }
+            $dataSebelumnya = iterator_to_array($this->tanpaBarisDibatalkan($sebelumnya, array_column($hasil->baris, 'data')), false);
         }
 
         $this->dalamKunci($batch, fn () => DB::transaction(function () use ($batch, $sebelumnya, $dataSebelumnya) {
             $this->kunciDb($batch);
             $this->penulis->hapus($batch);
-            $batch->update(['status' => StatusBatch::Dibatalkan]);
+            $batch->update(['status' => StatusBatch::Diproses, 'committed_at' => null]);
 
             if ($sebelumnya) {
                 $this->penulis->tulis($sebelumnya, $dataSebelumnya);
@@ -267,12 +337,120 @@ class PengelolaBatch
             }
         }));
 
+        // Kembalikan ke staging; daftar baris yang dibatalkan tetap disimpan di ringkasan batch.
+        $simpan = array_intersect_key($batch->ringkasan ?? [], array_flip(['dibatalkan']));
+        $this->simpanHasil($batch, $hasilIni, $mulai);
+        $batch->refresh()->update(['ringkasan' => array_merge($batch->ringkasan ?? [], $simpan)]);
+
         $this->skor->hitung($batch->period);
         Audit::catat(Audit::ROLLBACK_BATCH, $batch, ['status' => 'committed'], [
-            'status' => 'dibatalkan', 'batch_dipulihkan' => $sebelumnya?->id,
+            'status' => $batch->status->value, 'batch_dipulihkan' => $sebelumnya?->id,
         ], $oleh->id);
 
         return $sebelumnya?->refresh();
+    }
+
+    /**
+     * Batalkan satu baris data batch committed tanpa menghapusnya: baris dikeluarkan dari tabel final
+     * (tidak ikut skor) dan isinya disimpan di ringkasan batch agar bisa di-commit ulang.
+     *
+     * @return array<string, mixed> isi baris yang dibatalkan
+     *
+     * @throws KonflikBatch
+     */
+    public function batalkanBaris(UploadBatch $batch, int $barisId, string $alasan, User $oleh): array
+    {
+        $this->pastikanCommitted($batch);
+
+        $baris = $this->dalamKunci($batch, fn () => DB::transaction(function () use ($batch, $barisId, $alasan, $oleh) {
+            $this->kunciDb($batch);
+            $baris = $this->penulis->hapusBaris($batch, $barisId);
+            if ($baris === null) {
+                throw new KonflikBatch('Baris tidak ditemukan atau sudah dibatalkan.');
+            }
+            $ringkasan = $batch->refresh()->ringkasan ?? [];
+            $ringkasan['dibatalkan'] = [...($ringkasan['dibatalkan'] ?? []), [
+                'kunci' => (string) Str::uuid(),
+                'tanda' => PenulisFakta::tanda($batch->modul, $baris),
+                'data' => array_diff_key($baris, ['id' => true]),
+                'alasan' => $alasan,
+                'oleh' => $oleh->nama,
+                'waktu' => now()->toIso8601String(),
+            ]];
+            $batch->update(['ringkasan' => $ringkasan]);
+
+            return $baris;
+        }));
+
+        $this->skor->hitung($batch->period);
+        Audit::catat(Audit::CANCEL_ROW, $batch, array_diff_key($baris, ['raw' => true]), [
+            'tabel' => PenulisFakta::tabel($batch->modul), 'baris_id' => $barisId, 'alasan' => $alasan,
+        ], $oleh->id);
+
+        return $baris;
+    }
+
+    /**
+     * Commit ulang satu baris yang sebelumnya dibatalkan: baris kembali ke tabel final dan ikut skor.
+     *
+     * @return array<string, mixed> isi baris
+     *
+     * @throws KonflikBatch
+     */
+    public function commitUlangBaris(UploadBatch $batch, string $kunci, User $oleh): array
+    {
+        $this->pastikanCommitted($batch);
+
+        $entri = $this->dalamKunci($batch, fn () => DB::transaction(function () use ($batch, $kunci) {
+            $this->kunciDb($batch);
+            $ringkasan = $batch->refresh()->ringkasan ?? [];
+            $daftar = $ringkasan['dibatalkan'] ?? [];
+            $i = array_search($kunci, array_column($daftar, 'kunci'), true);
+            if ($i === false) {
+                throw new KonflikBatch('Baris tidak ditemukan atau sudah di-commit ulang.');
+            }
+            $entri = $daftar[$i];
+            $this->penulis->tulisUlangBaris($batch, $entri['data']);
+            array_splice($daftar, $i, 1);
+            $ringkasan['dibatalkan'] = $daftar;
+            $batch->update(['ringkasan' => $ringkasan]);
+
+            return $entri;
+        }));
+
+        $this->skor->hitung($batch->period);
+        Audit::catat(Audit::RECOMMIT_ROW, $batch, ['alasan_batal' => $entri['alasan']], array_diff_key($entri['data'], ['raw' => true]), $oleh->id);
+
+        return $entri['data'];
+    }
+
+    private function pastikanCommitted(UploadBatch $batch): void
+    {
+        $batch->loadMissing('period');
+        $this->pastikanPeriodeTerbuka($batch);
+        if ($batch->status !== StatusBatch::Committed) {
+            throw new KonflikBatch('Baris hanya bisa dibatalkan atau di-commit ulang pada batch yang berstatus Committed.');
+        }
+    }
+
+    /**
+     * Lewati baris yang pernah dibatalkan satu per satu (dicocokkan lewat tanda barisnya).
+     *
+     * @param  iterable<array<string, mixed>>  $data
+     * @return \Generator<array<string, mixed>>
+     */
+    private function tanpaBarisDibatalkan(UploadBatch $batch, iterable $data): \Generator
+    {
+        $sisa = array_count_values(array_column($batch->ringkasan['dibatalkan'] ?? [], 'tanda'));
+        foreach ($data as $d) {
+            $t = PenulisFakta::tanda($batch->modul, $d);
+            if (($sisa[$t] ?? 0) > 0) {
+                $sisa[$t]--;
+
+                continue;
+            }
+            yield $d;
+        }
     }
 
     /** @return \Generator<array<string, mixed>> */
@@ -328,9 +506,13 @@ class PengelolaBatch
         }
 
         $tmp = storage_path('app/tmp/'.basename($batch->storage_path));
-        if (! is_file($tmp)) {
+        if (! is_file($tmp) || filesize($tmp) === 0) {
+            $aliran = $disk->readStream($batch->storage_path);
+            if (! $aliran) {
+                throw new \RuntimeException('Berkas asli tidak ditemukan di penyimpanan (kemungkinan gagal tersimpan saat diunggah). Unggah ulang berkasnya.');
+            }
             @mkdir(dirname($tmp), 0775, true);
-            file_put_contents($tmp, $disk->readStream($batch->storage_path));
+            file_put_contents($tmp, $aliran);
         }
 
         return $tmp;

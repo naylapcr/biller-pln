@@ -62,6 +62,86 @@ class LayananPemetaan
         ];
     }
 
+    /**
+     * Ringkasan pemetaan seluruh master biller beserta jumlah baris per modul pada periode ini.
+     *
+     * @return Collection<int, array<string, mixed>>
+     */
+    public function ringkasanBiller(Period $periode): Collection
+    {
+        $hitung = fn (string $tabel) => DB::table($tabel)
+            ->where('period_id', $periode->id)
+            ->whereNotNull('biller_id')
+            ->groupBy('biller_id')
+            ->selectRaw('biller_id, COUNT(*) as n')
+            ->pluck('n', 'biller_id');
+
+        $pasca = $hitung('reading_logs');
+        $bu = $hitung('reread_cases');
+        $pra = $hitung('prepaid_inspections');
+
+        return Biller::query()
+            ->with(['aliases' => fn ($a) => $a->orderBy('login_acmt')])
+            ->orderBy('nama')
+            ->get()
+            ->map(function (Biller $b) use ($pasca, $bu, $pra) {
+                $barisPasca = (int) ($pasca[$b->id] ?? 0);
+                $barisBu = (int) ($bu[$b->id] ?? 0);
+                $barisPra = (int) ($pra[$b->id] ?? 0);
+
+                return [
+                    'id' => $b->id,
+                    'nama' => $b->nama,
+                    'kode_petugas' => $b->kode_petugas_acmt,
+                    'login_acmt' => $b->login_acmt,
+                    'is_active' => $b->is_active,
+                    'aliases' => $b->aliases->pluck('login_acmt')->values()->all(),
+                    'baris_pasca' => $barisPasca,
+                    'baris_bu' => $barisBu,
+                    'baris_pra' => $barisPra,
+                    'total_baris' => $barisPasca + $barisBu + $barisPra,
+                ];
+            })
+            ->values();
+    }
+
+    /**
+     * Login di rekap Baca Ulang yang bukan biller/alias terdaftar, tetapi kasusnya sudah
+     * terpetakan ke pemilik KODE RBM (pembaca pertama).
+     *
+     * @return Collection<int, array{login: string, baris: int, jumlah_biller: int, contoh_biller: list<string>}>
+     */
+    public function verifikatorNonBiller(Period $periode): Collection
+    {
+        $billers = Biller::query()->get(['id', 'nama', 'login_acmt']);
+        $namaBiller = $billers->pluck('nama', 'id');
+        $dikenal = $billers->pluck('login_acmt')
+            ->merge(BillerAlias::query()->pluck('login_acmt'))
+            ->map(fn ($l) => strtolower(trim((string) $l)))
+            ->flip();
+
+        return DB::table('reread_cases')
+            ->where('period_id', $periode->id)
+            ->whereNotNull('biller_id')
+            ->selectRaw('LOWER(petugas_login) as login, biller_id, COUNT(*) as n')
+            ->groupByRaw('LOWER(petugas_login), biller_id')
+            ->get()
+            ->filter(fn ($r) => $r->login !== null && ! $dikenal->has(strtolower(trim((string) $r->login))))
+            ->groupBy(fn ($r) => strtolower(trim((string) $r->login)))
+            ->map(function (Collection $grup, string $login) use ($namaBiller) {
+                $urut = $grup->sortByDesc('n');
+
+                return [
+                    'login' => $login,
+                    'baris' => (int) $grup->sum('n'),
+                    'jumlah_biller' => $grup->pluck('biller_id')->unique()->count(),
+                    'contoh_biller' => $urut->take(4)->map(fn ($r) => (string) ($namaBiller[$r->biller_id] ?? ''))->filter()->values()->all(),
+                ];
+            })
+            ->sortByDesc('baris')
+            ->values();
+    }
+
     public function tambahAlias(Biller $biller, string $login, ?string $berlakuMulai, User $oleh): BillerAlias
     {
         $alias = BillerAlias::create(['biller_id' => $biller->id, 'login_acmt' => $login, 'berlaku_mulai' => $berlakuMulai]);

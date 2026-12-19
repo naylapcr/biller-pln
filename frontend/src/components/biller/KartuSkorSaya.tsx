@@ -1,20 +1,19 @@
 import { Info } from 'lucide-react';
 
 import PanelTransparansi from '@/components/biller/PanelTransparansi';
+import StatusChip from '@/components/ui/StatusChip';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { formatNumber, formatPercent, formatTanggalWaktu } from '@/lib/format';
-import { metaKategori } from '@/lib/status';
+import { metaKategori, warnaSkor } from '@/lib/status';
 import { cn } from '@/lib/utils';
 import type { SkorBiller } from '@/types';
 
-const WARNA_KATEGORI: Record<string, string> = { Baik: 'text-[#4ade80]', Cukup: 'text-sky-side', 'Perlu Pendampingan': 'text-pln-yellow' };
-
-function KotakKaca({ label, nilai, keterangan, warna }: { label: string; nilai: string; keterangan: string; warna: string }) {
+function RingkasanMetrik({ label, nilai, keterangan, warna = 'text-ink' }: { label: string; nilai: string; keterangan: string; warna?: string }) {
     return (
-        <div className="flex min-w-28 flex-1 flex-col gap-1 rounded-[14px] border border-white/16 bg-white/10 px-[18px] py-3.5 sm:flex-none">
-            <p className="text-[10px] leading-[13px] font-bold text-sky-side">{label}</p>
-            <p className={cn('text-[22px] leading-7 font-extrabold whitespace-nowrap', warna)}>{nilai}</p>
-            <p className="text-[11px] leading-[14px] text-line">{keterangan}</p>
+        <div className="flex flex-col gap-0.5 rounded-xl border border-line bg-canvas px-4 py-3">
+            <p className="text-xs font-medium text-muted-ink">{label}</p>
+            <p className={cn('mt-0.5 text-lg leading-6 font-bold whitespace-nowrap tabular-nums', warna)}>{nilai}</p>
+            <p className="text-[11px] leading-4 text-muted-ink">{keterangan}</p>
         </div>
     );
 }
@@ -40,20 +39,23 @@ export default function KartuSkorSaya({ skor }: { skor: SkorBiller }) {
     const bobot = hadir ? (a?.bobot_kehadiran ?? 10) : 0;
 
     return (
-        <section className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-[18px] bg-[linear-gradient(141deg,#0f172a_0%,#1e3a8a_54%,#0369a1_83%)] px-5 py-[22px] shadow-[0_8px_22px_rgb(30_58_138/0.14)] sm:px-[26px]">
+        <section className="flex flex-col gap-5 rounded-2xl border border-line bg-white p-5 shadow-kartu sm:p-6 xl:flex-row xl:items-center xl:justify-between">
             <div className="min-w-0">
-                <span className="inline-flex rounded-full bg-[#0c4a6e] px-2.5 py-1 text-[11px] leading-[14px] font-semibold text-sky-side">
-                    SKOR AKHIR PERIODE {skor.periode}
-                    {skor.is_final ? ' · FINAL' : ''}
-                </span>
-                <p className="mt-1.5 flex flex-wrap items-end gap-x-3.5">
-                    <span className="text-[46px] leading-[58px] font-extrabold text-white">{formatNumber(skor.final_score, 1)}</span>
-                    <span className="pb-2 text-sm text-[#93c5fd]">/ 100</span>
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {skor.dihitung_at && <p className="text-[11px] text-[#93c5fd]">Dihitung {formatTanggalWaktu(skor.dihitung_at)}</p>}
+                <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-xs font-medium text-muted-ink">Skor Akhir · BLTH {skor.periode}</p>
+                    {skor.is_final && <StatusChip label="Final" tone="neutral" />}
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+                    <p className="flex items-baseline gap-1.5">
+                        <span className={cn('text-[44px] leading-none font-extrabold tracking-tight tabular-nums', warnaSkor(skor.kategori))}>{formatNumber(skor.final_score, 1)}</span>
+                        <span className="text-sm font-medium text-muted-ink">/ 100</span>
+                    </p>
+                    <StatusChip {...metaKategori(skor.kategori)} />
+                </div>
+                <div className="mt-2.5 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                    {skor.dihitung_at && <p className="text-xs text-muted-ink">Dihitung {formatTanggalWaktu(skor.dihitung_at)}</p>}
                     <Dialog>
-                        <DialogTrigger className="inline-flex items-center gap-1 rounded-full border border-white/25 px-2.5 py-1 text-[11px] font-semibold text-sky-side hover:bg-white/10">
+                        <DialogTrigger className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-1 text-xs font-medium text-ink-soft transition-colors hover:bg-line-row">
                             <Info className="size-3.5" aria-hidden />
                             Cara hitung skor
                         </DialogTrigger>
@@ -69,25 +71,27 @@ export default function KartuSkorSaya({ skor }: { skor: SkorBiller }) {
                     </Dialog>
                 </div>
             </div>
-            <div className="flex w-full flex-wrap gap-3.5 sm:w-auto">
-                <KotakKaca
-                    label="PERINGKAT"
+            <div className="grid w-full grid-cols-2 gap-3 sm:grid-cols-4 xl:w-auto xl:min-w-[540px]">
+                <RingkasanMetrik
+                    label="Peringkat"
                     nilai={`#${skor.peringkat ?? '–'} / ${skor.jumlah_biller}`}
                     keterangan={labelPeringkat(skor.peringkat, skor.jumlah_biller)}
-                    warna="text-pln-yellow"
                 />
-                <KotakKaca
-                    label="KEHADIRAN"
+                <RingkasanMetrik
+                    label="Kehadiran"
                     nilai={hadir ? formatPercent(hadir.nilai, 1) : '–'}
                     keterangan={hadir ? `${hadir.hadir}/${hadir.hari} hari hadir` : 'Belum ada absensi'}
-                    warna="text-[#6ee7b7]"
                 />
-                <KotakKaca label="KATEGORI" nilai={metaKategori(skor.kategori).label} keterangan={ambang} warna={WARNA_KATEGORI[skor.kategori ?? ''] ?? 'text-white'} />
-                <KotakKaca
-                    label="BONUS HARI J"
+                <RingkasanMetrik
+                    label="Kategori"
+                    nilai={metaKategori(skor.kategori).label}
+                    keterangan={ambang}
+                    warna={warnaSkor(skor.kategori)}
+                />
+                <RingkasanMetrik
+                    label="Bonus Hari J"
                     nilai={`+${formatNumber(bonus.nilai, 1)}`}
-                    keterangan={bonus.jml_plg > 0 ? `${formatPercent(bonus.persen_tuntas, 0)} tuntas · maks +${formatNumber(a?.bobot_bonus_j ?? 2, 1)}` : 'Tidak ada Hari J'}
-                    warna="text-sky-line"
+                    keterangan={bonus.jml_plg > 0 ? `${formatPercent(bonus.persen_tuntas, 0)} tuntas` : 'Tidak ada Hari J'}
                 />
             </div>
         </section>

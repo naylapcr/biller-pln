@@ -46,7 +46,7 @@ class LayananPeriode
      * Gerbang tutup periode: daftar syarat beserta statusnya. Login ACMT yang belum terpetakan
      * hanya peringatan, tidak memblokir.
      *
-     * @return list<array{kunci: string, label: string, lolos: bool, blokir: bool, pesan: string|null}>
+     * @return list<array{kunci: string, label: string, lolos: bool, blokir: bool, pesan: string|null, jumlah: int, total: int|null}>
      */
     public function kesiapan(Period $periode): array
     {
@@ -54,16 +54,20 @@ class LayananPeriode
         $menunggu = UploadBatch::query()->where('period_id', $periode->id)
             ->whereIn('status', [StatusBatch::Diproses->value, StatusBatch::SiapCommit->value])->count();
         $committed = UploadBatch::query()->committed()->where('period_id', $periode->id)->count();
-        $belum = $this->pemetaan->belumTerpetakan($periode)->count();
+        $login = $this->pemetaan->statistik($periode);
+        $belum = $login['belum'];
 
+        // 'jumlah' dan 'total' ditampilkan sebagai angka di kartu Kesiapan Tutup Periode (03.0).
         return [
-            ['kunci' => 'parameter', 'label' => 'Bobot bonus Hari J dan ambang kategori valid', 'lolos' => ! $masalah, 'blokir' => true, 'pesan' => $masalah[0] ?? null],
+            ['kunci' => 'parameter', 'label' => 'Bobot bonus Hari J dan ambang kategori valid', 'lolos' => ! $masalah, 'blokir' => true, 'pesan' => $masalah[0] ?? null,
+                'jumlah' => count($masalah), 'total' => null],
             ['kunci' => 'batch', 'label' => 'Tidak ada batch yang diproses atau menunggu commit', 'lolos' => $menunggu === 0, 'blokir' => true,
-                'pesan' => $menunggu ? "{$menunggu} batch masih diproses atau menunggu commit." : null],
+                'pesan' => $menunggu ? "{$menunggu} batch masih diproses atau menunggu commit." : null, 'jumlah' => $menunggu, 'total' => null],
             ['kunci' => 'data', 'label' => 'Minimal satu batch committed', 'lolos' => $committed > 0, 'blokir' => true,
-                'pesan' => $committed ? null : 'Belum ada data yang di-commit di periode ini.'],
+                'pesan' => $committed ? null : 'Belum ada data yang di-commit di periode ini.', 'jumlah' => $committed, 'total' => null],
             ['kunci' => 'pemetaan', 'label' => 'Semua login ACMT terpetakan', 'lolos' => $belum === 0, 'blokir' => false,
-                'pesan' => $belum ? "{$belum} login belum terpetakan (peringatan, tidak memblokir)." : null],
+                'pesan' => $belum ? "{$belum} login belum terpetakan (peringatan, tidak memblokir)." : null,
+                'jumlah' => $login['terpetakan'], 'total' => $login['terdeteksi']],
         ];
     }
 

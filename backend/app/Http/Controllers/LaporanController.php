@@ -8,6 +8,7 @@ use App\Models\MonthlyScore;
 use App\Models\Period;
 use App\Services\Audit;
 use App\Services\LaporanKinerja;
+use App\Services\ParameterSkor;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
@@ -50,6 +51,7 @@ class LaporanController extends Controller
             'periode' => $periode,
             'baris' => $baris,
             'ringkasan' => $laporan->ringkasan($periode),
+            'aturan' => app(ParameterSkor::class)->untuk($periode),
             'dicetak' => now(),
             'oleh' => $request->user()->nama,
         ])->setPaper('a4', 'landscape')->download($nama);

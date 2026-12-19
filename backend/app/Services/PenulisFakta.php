@@ -109,12 +109,13 @@ class PenulisFakta
         return $jumlah;
     }
 
-    /** Kasus Baca Ulang terbukti salah menjadi baris corrections (sumber BU). */
-    private function buatKoreksiBacaUlang(UploadBatch $batch): void
+    /** Kasus Baca Ulang terbukti salah menjadi baris corrections (sumber BU); $kasusId membatasi ke satu kasus. */
+    private function buatKoreksiBacaUlang(UploadBatch $batch, ?int $kasusId = null): void
     {
         $sekarang = now();
         DB::table('reread_cases')
             ->where('batch_id', $batch->id)
+            ->when($kasusId, fn ($q) => $q->where('id', $kasusId))
             ->whereIn('hasil', [HasilBacaUlang::SalahTurun->value, HasilBacaUlang::SalahLebih->value])
             ->orderBy('id')
             ->chunk(self::POTONGAN, function ($kasus) use ($batch, $sekarang) {
@@ -134,6 +135,87 @@ class PenulisFakta
                     'updated_at' => $sekarang,
                 ])->all());
             });
+    }
+
+    /** Tabel final tempat baris modul ini disimpan. */
+    public static function tabel(?Modul $modul): ?string
+    {
+        return match ($modul) {
+            Modul::PascabayarTunggal, Modul::PascabayarGanda => 'reading_logs',
+            Modul::BacaUlang => 'reread_cases',
+            Modul::Prabayar => 'prepaid_inspections',
+            default => null,
+        };
+    }
+
+    /**
+     * Tanda pengenal satu baris, sama untuk baris hasil parsing dan baris di tabel final.
+     * Dipakai agar baris yang sudah di-rollback satu per satu tidak ikut dipulihkan lagi.
+     *
+     * @param  array<string, mixed>  $d
+     */
+    public static function tanda(?Modul $modul, array $d): string
+    {
+        $kolom = match ($modul) {
+            Modul::PascabayarTunggal, Modul::PascabayarGanda => ['petugas_login', 'kode_rbm', 'hari_baca', 'jenis_meter', 'jml_plg', 'terbaca', 'foto_berhasil'],
+            Modul::BacaUlang => ['petugas_login', 'idpel', 'kode_rbm', 'hari_baca', 'tgl_baca_bu', 'hasil'],
+            Modul::Prabayar => ['petugas_login', 'idpel', 'no_meter', 'kdrbm', 'kd_baca'],
+            default => [],
+        };
+
+        return implode('|', array_map(function (string $k) use ($d): string {
+            if ($k === 'tgl_baca_bu') {
+                return filled($d[$k] ?? null) ? (self::waktu((string) $d[$k]) ?? '') : '';
+            }
+
+            return strtolower(trim((string) ($d[$k] ?? '')));
+        }, $kolom));
+    }
+
+    /**
+     * Hapus satu baris fakta (beserta koreksi Baca Ulang turunannya). Mengembalikan isi baris yang dihapus.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function hapusBaris(UploadBatch $batch, int $id): ?array
+    {
+        $tabel = self::tabel($batch->modul);
+        $baris = $tabel ? DB::table($tabel)->where('batch_id', $batch->id)->where('id', $id)->lockForUpdate()->first() : null;
+        if (! $baris) {
+            return null;
+        }
+        if ($tabel === 'reread_cases') {
+            DB::table('corrections')->where('reread_case_id', $id)->delete();
+        }
+        DB::table($tabel)->where('id', $id)->delete();
+
+        return (array) $baris;
+    }
+
+    /**
+     * Kembalikan satu baris yang dibatalkan ke tabel final. biller_id dihitung ulang dari pemetaan saat ini
+     * (alias bisa saja ditambahkan setelah baris dibatalkan); koreksi Baca Ulang dibuat lagi bila perlu.
+     *
+     * @param  array<string, mixed>  $data  isi baris tanpa kolom id
+     */
+    public function tulisUlangBaris(UploadBatch $batch, array $data): void
+    {
+        $tabel = self::tabel($batch->modul) ?? throw new InvalidArgumentException('Modul tanpa tabel final.');
+        $petugas = PemetaanPetugas::muat();
+        $data['biller_id'] = $tabel === 'reread_cases'
+            ? $petugas->pemilikRbm($data['kode_rbm'] ?? null, $data['petugas_login'] ?? null)
+            : $petugas->billerId($data['petugas_login'] ?? null);
+        $data['batch_id'] = $batch->id;
+        $data['period_id'] = $batch->period_id;
+        $data['updated_at'] = now();
+        if (isset($data['raw']) && is_array($data['raw'])) {
+            $data['raw'] = json_encode($data['raw'], JSON_UNESCAPED_UNICODE);
+        }
+
+        $id = DB::table($tabel)->insertGetId($data);
+        if ($tabel === 'reread_cases') {
+            $this->buatKoreksiBacaUlang($batch, $id);
+        }
     }
 
     /** Hapus semua baris fakta milik batch ini. */
